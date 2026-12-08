@@ -2,8 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MUNT DMR</title>
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MUNT DMR">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="claude:search" content="A rhythm-running track game for the MUNT track team: race a distance medley relay (1200 m, 400 m, 800 m, mile) on a 200 m indoor track against the clock. Tap left and right on the beat, hold and release on the gun, manage energy, and press up to pass the baton. The race runs at 3x speed with slow motion at exchanges. Pick the lineup from nine squad members, each with one small strength, and compare your time with boys DMR qualifying marks for adidas, New Balance and Nike indoor nationals, NCAA, the world record and Olympic standard pace. Black, white and red MUNT branding with the team logo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,8 +21,18 @@
    PICTURE: side-on runners in red MUNT kit striding a blue 200 m indoor track under the arena lights
    COLOUR and TYPE: the team site's logo black, white and red #d8101a over a blue track; Archivo expanded black italic for display, Barlow Condensed for the timing board
    LAYOUT: one full-bleed 16:9 canvas, letterboxed, HUD at the corners and along the infield */
-html,body{margin:0;height:100%;background:#000;overflow:hidden}
-body{display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none}
+body{display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+/* phones held upright: the race is 16:9, so ask for landscape */
+#rot{display:none;position:fixed;inset:0;z-index:9;place-content:center;justify-items:center;gap:18px;padding:24px;background:#000;color:#fff;text-align:center;font-family:'Barlow Condensed',system-ui,sans-serif}
+#rot img{width:min(62vw,240px)}
+#rot svg{width:84px;height:84px;color:#fff}
+#rot svg .ph{transform-origin:42px 42px;animation:turn 2.4s ease-in-out infinite}
+@keyframes turn{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+#rot b{font:italic 900 26px/1.05 'Archivo','Arial Black',sans-serif;font-stretch:125%;letter-spacing:-.01em}
+#rot p{margin:0;color:#a9a9b2;font-weight:700;font-size:18px;max-width:30ch}
+@media (orientation:portrait) and (pointer:coarse) and (max-width:700px){#rot{display:grid}}
+@media (prefers-reduced-motion:reduce){#rot svg .ph{animation:none;transform:rotate(-90deg)}}
 canvas{display:block;outline:none}
 #nm{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,0.62);font-family:'Barlow Condensed',system-ui,sans-serif;z-index:5}
 #nm[hidden]{display:none}
@@ -31,7 +48,8 @@ canvas{display:block;outline:none}
 </style>
 </head>
 <body>
-<canvas id="game" tabindex="0" aria-label="MUNT DMR: a rhythm running relay game. Use the arrow keys."></canvas>
+<canvas id="game" tabindex="0" aria-label="MUNT DMR: a rhythm running relay game. Use the arrow keys, or on a phone tap the left and right halves of the screen and swipe up to pass the baton."></canvas>
+<div id="rot" role="alert"><img src="assets/munt-logo.png" alt="MUNT"><svg viewBox="0 0 84 84" aria-hidden="true"><g class="ph"><rect x="27" y="10" width="30" height="64" rx="6" fill="none" stroke="currentColor" stroke-width="4"/><rect x="37" y="64" width="10" height="3" rx="1.5" fill="currentColor"/></g></svg><b>TURN YOUR PHONE SIDEWAYS</b><p>The race runs in landscape. Tap the left and right sides to run, swipe up to pass the baton.</p></div>
 <div id="nm" hidden><form id="nmf" autocomplete="off"><label class="nt" for="nmi">YOUR NAME FOR THE RANKINGS</label><input id="nmi" maxlength="16" spellcheck="false" autocapitalize="characters" enterkeyhint="done" placeholder="NAME"><div class="nh">Everyone who plays sees it. Letters, numbers and spaces, up to 16.</div><div class="ne" id="nme"></div><div class="nb"><button type="submit" class="go">SAVE AND POST</button><button type="button" id="nmx">CANCEL</button></div></form></div>
 <script>
 {
@@ -48,6 +66,9 @@ function fit(){
   cv.width=Math.max(1,Math.floor(cw*DPR)); cv.height=Math.max(1,Math.floor(ch*DPR));
 }
 window.addEventListener('resize',fit); fit();
+// iPhones report the new size a beat after turning
+window.addEventListener('orientationchange',()=>{fit();setTimeout(fit,300);});
+if(window.visualViewport)visualViewport.addEventListener('resize',fit);
 
 /* ---------------- helpers ---------------- */
 const D2R=Math.PI/180;
@@ -560,7 +581,8 @@ function drawRunnerFront(r,cx,gy,u,t){
 }
 
 /* ---------------- race state ---------------- */
-let scene='title',paused=false,frameStamp=0,gtime=0,race=null,results=null,menuSel=0,pracSel=0,toast=null,touchUsed=false,hits=[];
+let scene='title',paused=false,frameStamp=0,gtime=0,race=null,results=null,menuSel=0,pracSel=0,toast=null,touchUsed=matchMedia('(pointer: coarse)').matches,hits=[];
+const TX=(keys,touch)=>touchUsed?touch:keys;   // the same hint, for keys or for thumbs
 const held={L:false,R:false};
 const DBG={timeScale:1,bot:null};
 
@@ -577,7 +599,7 @@ function newRace(key){
   resetAthletes();
   scene='race';paused=false;crowdLevel=0.07;
   if(m.indiv){race.phase='intro';race.camAuto=save.solo.cam?0.7:0;banner(m.D.label,'INDIVIDUAL RACE · '+(FIELDS[save.solo.field]||FIELDS[1]).name+' FIELD','#ffffff',1e9);return;}
-  banner('ON YOUR MARKS','Hold ← and → together on SET · release on the gun','#ffffff',1.3);
+  banner('ON YOUR MARKS',TX('Hold ← and → together on SET · release on the gun','Hold both thumbs down on SET · lift them on the gun'),'#ffffff',1.3);
 }
 function resetAthletes(){
   const R=race;R.aths=R.legs.map(mkAth);
@@ -686,8 +708,8 @@ function updateRace(dt){
   R.flash=Math.max(0,R.flash-dt*3);R.shake=Math.max(0,R.shake-dt*2.5);
   for(const a of R.aths){if(a.qT>0)a.qT-=dt;}
   if(R.cam&&R.camAuto>0&&!R.started){R.camAuto-=dt;if(R.camAuto<=0){R.camAuto=0;R.cam.tgt=1;}}
-  if(R.phase==='marks'){if(R.phaseT>1.3){R.phase='set';R.phaseT=0;R.gunDelay=0.9+Math.random()*1.1;banner('SET','Hold ← and → · release on the gun','#ffd84a',9);SFX.blip();}}
-  else if(R.phase==='set'){if(R.phaseT>=R.gunDelay){R.phase='run';R.t=R.phaseT-R.gunDelay;R.rt=R.t;R.tr=R.t;R.pf=1;R.loaded=held.L&&held.R;R.banner=null;R.flash=1;SFX.gun();crowdLevel=0.17;banner('GO!',R.loaded?'Release to drive out':'Tap ← or → to start','#ffffff',0.7);}}
+  if(R.phase==='marks'){if(R.phaseT>1.3){R.phase='set';R.phaseT=0;R.gunDelay=0.9+Math.random()*1.1;banner('SET',TX('Hold ← and → · release on the gun','Hold both thumbs · lift on the gun'),'#ffd84a',9);SFX.blip();}}
+  else if(R.phase==='set'){if(R.phaseT>=R.gunDelay){R.phase='run';R.t=R.phaseT-R.gunDelay;R.rt=R.t;R.tr=R.t;R.pf=1;R.loaded=held.L&&held.R;R.banner=null;R.flash=1;SFX.gun();crowdLevel=0.17;banner('GO!',R.loaded?TX('Release to drive out','Lift to drive out'):TX('Tap ← or → to start','Tap left or right to start'),'#ffffff',0.7);}}
   else if(R.phase==='fs'){if(R.phaseT>1.7){if(R.fs>=2)dq('Two false starts');else resetStart();}}
   let dtR=0;
   if(R.phase==='run'||R.phase==='finish'||R.phase==='dq'){
@@ -718,7 +740,7 @@ function sim(h,hr){
     const rc=A[R.cur+1];
     if(rc.state==='wait'||rc.state==='go'){
       const gap=rc.s-c.s;
-      if(gap<0.3){c.s=rc.s-0.3;if(c.v>rc.v){c.v=rc.v;if(R.t-R.jamT>1.5){R.jamT=R.t;addMsg('JAMMED! Press ↑','#ff8a3d');SFX.thud();}}}
+      if(gap<0.3){c.s=rc.s-0.3;if(c.v>rc.v){c.v=rc.v;if(R.t-R.jamT>1.5){R.jamT=R.t;addMsg(TX('JAMMED! Press ↑','JAMMED! Swipe up'),'#ff8a3d');SFX.thud();}}}
       if(c.s+0.5>rc.L.start+10){dq('No baton pass inside the zone');return;}
     }
   }
@@ -1245,7 +1267,7 @@ function drawSoloSetup(){
     ctx.lineWidth=on?3:1;ctx.strokeStyle=on?'#ffffff':'rgba(255,255,255,0.25)';ctx.stroke();
     if(on){ctx.fillStyle=k.ink;font(18,800,true);ctx.textAlign='center';ctx.fillText('✓',x+21,y+24);}
     hits.push({x,y,w:42,h:34,fn:()=>{S.kit=k.id;soloSel=1;persist();SFX.blip();}});});
-  text('↑ ↓ choose · ← → change · Enter select · C camera · Esc back',60,H-24,17,'#a9a9b2','left',700);
+  text(TX('↑ ↓ choose · ← → change · Enter select · C camera · Esc back','Tap a row to change it · tap ◀ to go back one · START RACE when ready'),60,H-24,17,'#a9a9b2','left',700);
 }
 // results: the finishing order, and your best at every distance
 function drawField(Rz,tx,ty){
@@ -1336,14 +1358,14 @@ function overlays(R,c){
   if(R.flash>0){ctx.fillStyle=`rgba(255,255,255,${R.flash*0.3})`;ctx.fillRect(0,0,W,H);}
   if(R.cam)drawSoloStart(R);
   if(R.phase==='marks'||R.phase==='set'||(R.phase==='run'&&!R.started))drawStartKeys(R);
-  if(R.banner)drawBanner(R.banner);
+  if(R.banner&&!(paused&&touchUsed))drawBanner(R.banner);
   if(paused)drawPause();
 }
 function keyCap(x,y,w,h,label,on,col){rr(x,y,w,h,8);ctx.fillStyle=on?(col||'#fff'):'rgba(255,255,255,0.1)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=on?'rgba(255,255,255,0.9)':'rgba(255,255,255,0.25)';ctx.stroke();text(label,x+w/2,y+h*0.72,h*0.62,on?'#0b0b0c':'rgba(255,255,255,0.7)','center',800);}
 function drawStartKeys(R){
   const y=372;panel(W/2-150,y-12,300,98,0.7);
   keyCap(W/2-110,y,90,54,'←',held.L,'#ffd84a');keyCap(W/2+20,y,90,54,'→',held.R,'#ffd84a');
-  const s=R.phase==='marks'?'Get ready…':R.phase==='set'?(held.L&&held.R?'Hold… release on the gun':'Hold both keys'):(R.loaded?'GO! Release':'GO! Tap to start');
+  const s=R.phase==='marks'?'Get ready…':R.phase==='set'?(held.L&&held.R?TX('Hold… release on the gun','Hold… lift on the gun'):TX('Hold both keys','Hold both thumbs down')):(R.loaded?TX('GO! Release','GO! Lift'):'GO! Tap to start');
   text(s,W/2,y+78,19,'#ffffff','center',700);
 }
 function drawBanner(b){
@@ -1356,14 +1378,22 @@ function drawBanner(b){
 function drawPause(){
   ctx.fillStyle='rgba(5,5,7,0.7)';ctx.fillRect(0,0,W,H);
   dtext('PAUSED',W/2,280,80,'#fff','center');
-  text('Esc / Enter  resume      R  restart      Q  quit to menu      M  sound',W/2,340,24,'#e4e4ea','center',700);
+  if(!touchUsed){text('Esc / Enter  resume      R  restart      Q  quit to menu      M  sound',W/2,340,24,'#e4e4ea','center',700);return;}
+  const B=[['RESUME',()=>unpause()],['RESTART',()=>newRace(race.key)],['QUIT',()=>{paused=false;scene='title';crowdLevel=0.04;}],[AU.muted?'SOUND ON':'SOUND OFF',()=>onDown('MUTE')]];
+  const bw=230,bh=70,gap=18,x0=W/2-(B.length*bw+(B.length-1)*gap)/2,y=330;
+  B.forEach(([l,fn],i)=>{const x=x0+i*(bw+gap);menuItem(i,x,y,bw,bh,l,'',null,i===0);rHits.push({x,y,w:bw,h:bh,fn:()=>{SFX.blip();fn();}});});
+  text('Tap anywhere else to resume',W/2,446,20,'#a9a9b2','center',700);
 }
 function bar(x,y,w,h,f,col){rr(x,y,w,h,h/2);ctx.fillStyle='rgba(255,255,255,0.1)';ctx.fill();if(f>0.002){rr(x,y,Math.max(h,w*clamp(f,0,1)),h,h/2);ctx.fillStyle=col;ctx.fill();}}
 function drawHUD(R){
   const c=ctrlAth(),L=c.L,r=c.r,pre=R.phase==='marks'||R.phase==='set'||R.phase==='fs'||R.phase==='intro';
   const clock=pre?0:R.phase==='finish'?R.finishT:R.t;
   panel(14,12,396,150,0.9);
-  drawLogo(28,24,32);
+  if(touchUsed){   // phones have no Esc key: a pause button where the logo sits
+    rr(22,18,124,44,8);ctx.fillStyle='rgba(255,255,255,0.14)';ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='rgba(255,255,255,0.32)';ctx.stroke();
+    ctx.fillStyle='#fff';ctx.fillRect(38,29,7,22);ctx.fillRect(51,29,7,22);text('PAUSE',68,48,21,'#fff','left',800,true);
+    rHits.push({x:10,y:6,w:150,h:70,fn:()=>{if(['intro','marks','set','run'].includes(R.phase)&&!paused){SFX.blip();pause();}}});
+  }else drawLogo(28,24,32);
   text(R.m.title,394,50,20,'#a9a9b2','right',700,false,200);
   if(MUS.nowT>0&&save.music.mode==='synth'&&!AU.muted){ctx.globalAlpha=clamp(MUS.nowT/0.5,0,1);text('♪ '+MUS.now,394,78,15,'#e4e4ea','right',700,true,150);ctx.globalAlpha=1;}
   if(R.started&&R.phase==='run'){const slow=R.pf<2.2;text(slow?'SLOW-MO':'▶▶ 3× SPEED',394,104,17,slow?'#ffd84a':'#7fd0ff','right',800,true);}
@@ -1384,7 +1414,7 @@ function drawHUD(R){
     const tg=ghostTimeAt(c.s);
     if(tg!=null){const d=(R.phase==='finish'?R.finishT:R.t)-tg;text((d<=0?'PB −':'PB +')+Math.abs(d).toFixed(2),W/2,94,34,d<=0?'#7dff9a':'#ff8a7a','center',800,true);}
   }else if(!R.ghost&&!pre)text(R.rivals?'No PB at this distance yet':'No PB yet: set the ghost',W/2,90,19,'rgba(255,255,255,0.6)','center',700);
-  if(R.cur<R.aths.length-1&&R.phase==='run'){const dd=R.legs[R.cur+1].start-10-c.s;if(dd<90&&dd>-20)text(dd>0?`EXCHANGE ZONE IN ${Math.ceil(dd)} m · press ↑ at arm's reach`:`IN THE ZONE · pass to ${R.legs[R.cur+1].r.name} with ↑`,W/2,128,22,'#ffd84a','center',800);}
+  if(R.cur<R.aths.length-1&&R.phase==='run'){const dd=R.legs[R.cur+1].start-10-c.s;if(dd<90&&dd>-20)text(dd>0?`EXCHANGE ZONE IN ${Math.ceil(dd)} m · ${TX('press ↑','swipe up')} at arm's reach`:TX(`IN THE ZONE · pass to ${R.legs[R.cur+1].r.name} with ↑`,`IN THE ZONE · swipe up to pass to ${R.legs[R.cur+1].r.name}`),W/2,128,22,'#ffd84a','center',800);}
   // minimap
   panel(870,12,396,150,0.9);
   drawMiniMap(R,c,980,88);
@@ -1448,7 +1478,11 @@ function drawToast(){const a=clamp(toast.t/0.2,0,1)*clamp((1.6-toast.t)/0.3,0,1)
 function drawTouch(){
   const by=486;
   [[24,'←','L'],[W-164,'→','R']].forEach(([x,l,k])=>{rr(x,by,140,120,18);ctx.fillStyle=held[k]?'rgba(255,255,255,0.35)':'rgba(255,255,255,0.12)';ctx.fill();text(l,x+70,by+82,64,'#fff','center',800);});
-  if(race&&race.legs.length>1){rr(W/2-70,by+10,140,100,18);ctx.fillStyle='rgba(255,212,0,0.22)';ctx.fill();text('↑ PASS',W/2,by+72,32,'#ffd84a','center',800);}
+  // the whole left or right half is a step; near an exchange, show the swipe
+  const R=race;if(!R||R.legs.length<2||R.phase!=='run'||R.cur>=R.legs.length-1)return;
+  const dd=R.legs[R.cur+1].start-10-ctrlAth().s;if(dd>90||dd<-20)return;
+  ctx.save();ctx.globalAlpha=0.7+0.3*Math.sin(gtime*7);rr(W/2-140,by+6,280,108,18);ctx.fillStyle='rgba(10,10,13,0.62)';ctx.fill();
+  text('↑',W/2,by+62,62,'#ffd84a','center',800);text('SWIPE UP TO PASS',W/2,by+96,24,'#ffd84a','center',800,true);ctx.restore();
 }
 
 /* ---------------- menus ---------------- */
@@ -1457,7 +1491,7 @@ const MENU=[
   {id:'quick',label:'QUICK DMR',sub:'Quarter distances: 300 · 100 · 200 · 402 m'},
   {id:'lineup',label:'LINEUP',sub:'Sub in for Moeller, or reorder the legs'},
   {id:'solo',label:'INDIVIDUAL RACE',sub:'Your runner, kit colour and distance · first-person camera'},
-  {id:'ranks',label:'RANKINGS',sub:'Best times from everyone who plays, on any device'},
+  {id:'ranks',label:'RANKINGS',sub:'Every race: the best time for each name, on any device'},
   {id:'quals',label:'QUALIFYING',sub:'adidas · New Balance · Nike · NCAA · world record · Olympic'},
   {id:'music',label:'MUSIC',sub:'Five original MUNT tracks, or play a file from your device'},
   {id:'howto',label:'HOW TO PLAY',sub:'Rhythm, the start, energy and the baton'},
@@ -1511,7 +1545,7 @@ function renderMenu(){
     MENU.forEach((it,i)=>{const y=200+i*56,pb=(it.id==='dmr'||it.id==='quick')&&save.pb[it.id]?'PB '+fmt(save.pb[it.id].time):it.id==='lineup'?RUN[2].name:it.id==='music'?musicLabel():it.id==='ranks'&&save.name?save.name.toUpperCase():it.id==='solo'?soloD().label:'';
       menuItem(i,60,y,520,52,it.label,it.sub,pb,menuSel===i);hits.push({x:60,y,w:520,h:52,hover:()=>{menuSel=i;},fn:()=>menuAct(i)});});
     lineup(756,568,150,null);
-    text('← → run in rhythm   ·   ↑ pass the baton   ·   Hold ←+→ on SET, release on the gun   ·   Esc pause   ·   M sound   ·   N music',W/2,H-16,17,'rgba(255,255,255,0.75)','center',700);
+    text(TX('← → run in rhythm   ·   ↑ pass the baton   ·   Hold ←+→ on SET, release on the gun   ·   Esc pause   ·   M sound   ·   N music','Tap left, tap right to run   ·   swipe up to pass the baton   ·   hold both thumbs on SET, lift on the gun   ·   II to pause'),W/2,H-16,17,'rgba(255,255,255,0.75)','center',700);
   }else if(scene==='practice'){
     logo(60,44,78);
     text('LEG PRACTICE',62,160,24,'#e4e4ea','left',800,true);
@@ -1522,7 +1556,7 @@ function renderMenu(){
     lineup(756,568,150,pracSel<4?pracSel:null);
   }else if(scene==='lineup'){
     ctx.fillStyle='rgba(5,5,7,0.55)';ctx.fillRect(0,0,W,H);
-    screenHead('LINEUP','Sub in for Moeller, or put anyone on any leg. ← → pick a leg · ↑ ↓ change the runner · click the bench · Enter when done');
+    screenHead('LINEUP',TX('Sub in for Moeller, or put anyone on any leg. ← → pick a leg · ↑ ↓ change the runner · click the bench · Enter when done','Sub in for Moeller, or put anyone on any leg. Tap a leg, then a runner on the bench, or use ▲ ▼. DONE when finished.'));
     LEGSPEC.forEach((L,i)=>{
       const x=60+i*296,y=196,w=276,h=372,sel=lineSel===i,r=RUN[i];
       rr(x,y,w,h,12);ctx.fillStyle=sel?'rgba(30,30,36,0.95)':'rgba(14,14,18,0.85)';ctx.fill();ctx.lineWidth=sel?3:1;ctx.strokeStyle=sel?RED:'rgba(255,255,255,0.12)';ctx.stroke();
@@ -1532,7 +1566,7 @@ function renderMenu(){
       text(r.name,x+w/2,y+306,30,'#fff','center',800,true,w-30);
       text(r.trait,x+w/2,y+332,18,'#ff4b52','center',800);
       text(r.tdesc,x+w/2,y+356,16,'#e4e4ea','center',600,false,w-24);
-      for(const [dir,yy,lab] of [[-1,y+52,'▲'],[1,y+210,'▼']]){if(!sel)continue;const ax=x+w-40;rr(ax,yy,28,26,6);ctx.fillStyle='rgba(255,255,255,0.14)';ctx.fill();text(lab,ax+14,yy+19,16,'#fff','center',800);hits.push({x:ax,y:yy,w:28,h:26,fn:()=>cycleSlot(i,dir)});}
+      for(const [dir,yy,lab] of [[-1,y+52,'▲'],[1,y+210,'▼']]){if(!sel)continue;const ax=x+w-40;rr(ax,yy,28,26,6);ctx.fillStyle='rgba(255,255,255,0.14)';ctx.fill();text(lab,ax+14,yy+19,16,'#fff','center',800);hits.push({x:ax-16,y:yy-10,w:60,h:46,fn:()=>cycleSlot(i,dir)});}
       hits.push({x,y,w,h,fn:()=>{lineSel=i;SFX.blip();}});
     });
     const bench=ROSTER.filter(a=>!save.lineup.includes(a.id));
@@ -1558,19 +1592,33 @@ function renderMenu(){
       text((on?'♪ ':'')+S.name,700,y,26,on?'#fff':'#e4e4ea','left',800,true);
       text(i===0?'Menus':`Leg ${i} · ${LEGSPEC[i-1].label}`,700,y+20,15,'#a9a9b2','left',700);text(S.bpm+' BPM',1200,y,17,'#ffd84a','right',800);
       hits.push({x:686,y:y-30,w:528,h:54,fn:()=>{save.music.mode='synth';persist();musicApply();MUS.preview=i;SFX.blip();}});});
-    text('↑ ↓ choose · Enter change · N music on/off anywhere · M all sound · Esc back',60,H-30,17,'#a9a9b2','left',700);
+    text(TX('↑ ↓ choose · Enter change · N music on/off anywhere · M all sound · Esc back','Tap a row to change it · tap a track to hear it · BACK when done'),60,H-30,17,'#a9a9b2','left',700);
   }else if(scene==='quals'){
     ctx.fillStyle='rgba(5,5,7,0.6)';ctx.fillRect(0,0,W,H);
     const pb=save.pb.dmr?save.pb.dmr.time:null;
     screenHead('QUALIFYING',pb!=null?`Your full DMR PB: ${fmt(pb)}. Boys DMR marks, slowest first.`:'Run a full DMR to see where you stand. Boys DMR marks, slowest first.');
     drawQuals(60,196,W-120,pb,52,true);
     text('Standards change every season, and a meet’s list can differ from what is shown here: check each meet’s own site before you enter.',60,H-52,16,'#a9a9b2','left',600,false,W-120);
-    text('Enter or Esc to go back',W-60,H-24,16,'#a9a9b2','right',700);
+    text(TX('Enter or Esc to go back','Tap anywhere to go back'),W-60,H-24,16,'#a9a9b2','right',700);
     hits.push({x:0,y:0,w:W,h:H,fn:()=>{scene='title';}});
   }else if(scene==='howto'){
     panel(48,36,W-96,H-72,0.88);
     dtext('HOW TO PLAY',84,100,44,'#fff');
-    const rows=[
+    const rows=touchUsed?[
+      ['RUN','Tap the left and right halves of the screen, one after the other. Tempo is speed: tap faster to run faster.'],
+      ['','Keep any steady rhythm and your runner builds up to race pace by themselves. Same side twice or mashing = stumble.'],
+      ['METER','The bar is the beat. Tap while the cursor is in the green: dark green is PERFECT, light green is fine.'],
+      ['','Way left (orange) is RUSHED and costs balance; run out of balance and you fall. Too slow and you coast down.'],
+      ['SPEED','The race clock runs at 3× real time, so a full DMR takes about 3 minutes. Exchanges and the finish go slow-mo.'],
+      ['START','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.'],
+      ['ENERGY','One tank per leg. Speed turns green at race pace, orange above it, where the tank drains fast. Run even, then kick.'],
+      ['BATON','Your next runner waits in the yellow zone and takes off as you close in. Swipe up at arm\'s reach,'],
+      ['','about one metre, for a PERFECT pass. Reaching early misses. No pass inside the 20 m zone is a DQ.'],
+      ['SQUAD','LINEUP subs anyone in for Moeller or reorders the legs. Each runner has one small strength. QUALIFYING shows the standards.'],
+      ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device.'],
+      ['PAUSE','Tap PAUSE in the top corner to resume, restart, quit or turn the sound off. MUSIC changes the soundtrack.'],
+      ['SOLO','INDIVIDUAL RACE: pick your runner, kit colour and distance. Tap CAMERA before the gun for first person.'],
+    ]:[
       ['RUN','Tap ← and → (or A and D) one after the other. Tempo is speed: tap faster to run faster, steady to hold it.'],
       ['','Keep any steady rhythm and your runner builds up to race pace by themselves. Same key twice or mashing = stumble.'],
       ['METER','The bar is the beat. Tap while the cursor is in the green: dark green is PERFECT, light green is fine.'],
@@ -1581,12 +1629,12 @@ function renderMenu(){
       ['BATON','Your next runner waits in the yellow zone and takes off as you close in. Press ↑ (or W) at arm\'s reach,'],
       ['','about one metre, for a PERFECT pass. Reaching early misses. No pass inside the 20 m zone is a DQ.'],
       ['SQUAD','LINEUP subs anyone in for Moeller or reorders the legs. Each runner has one small strength. QUALIFYING shows the standards.'],
-      ['RANKINGS','Type a name once and your best Full and Quick DMR times go on one board for every device.'],
+      ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device.'],
       ['MUSIC','Every leg has its own track. N turns music on or off, M mutes everything. MUSIC can play a file from your device.'],
       ['SOLO','INDIVIDUAL RACE: pick your runner, kit colour and distance. Before the gun, C switches to a first-person camera.'],
     ];
     rows.forEach((r,i)=>{const y=144+i*39;if(r[0])text(r[0],84,y,22,'#ffd84a','left',800);text(r[1],200,y,21,'#ffffff','left',600,false,W-300);});
-    text('Press Enter or Esc to go back',W/2,H-58,20,'#a9a9b2','center',700);
+    text(TX('Press Enter or Esc to go back','Tap anywhere to go back   ·   Full screen on iPhone: Share, then Add to Home Screen'),W/2,H-58,20,'#a9a9b2','center',700);
     hits.push({x:0,y:0,w:W,h:H,fn:()=>{scene='title';}});
   }
   if(toast)drawToast();
@@ -1650,28 +1698,40 @@ function renderResults(){
   });
   if(full)drawQuals(tx,ty+76+4*rh,608,Rz.dq?null:Rz.time,24,false);
   }
-  drawRankCard(Rz,tx-16,full?526:340,640,96);
+  drawRankCard(Rz,tx-16,full?526:Rz.indiv?540:340,640,96);
   const S=Rz.stats,tot=S.perfect+S.good+S.rushed+S.late||1;
   const st=[['REACTION',S.react!=null?S.react.toFixed(3)+' s':'--'],['PERFECT STEPS',Math.round(100*S.perfect/tot)+'%'],['BEST STREAK',String(S.best)],['STUMBLES',String(S.stumbles)],['FALLS',String(S.falls)]];
   st.forEach((s,i)=>{const x=62+i*112,yy=full?398:384;text(s[0],x,yy,14,'#a9a9b2','left',800);text(s[1],x,yy+28,26,'#fff','left',800,true);});
   if(Rz.coach){font(18,700,true);ctx.textAlign='left';ctx.fillStyle='#e4e4ea';ctx.fillText(`“${Rz.coach}”`,62,466,560);text('COACH RAMOD',62,488,14,'#ff4b52','left',800);}
   if(Rz.indiv)fieldLine(Rz,96,632);else lineup(124,632,78,null);
-  const bx=full?1000:730,byy=full?636:560,bw=full?130:250,bh=full?56:72;
-  menuItem(0,bx,byy,bw,bh,'AGAIN','Enter',null,true);hits.push({x:bx,y:byy,w:bw,h:bh,fn:()=>newRace(Rz.key)});
-  menuItem(1,bx+bw+12,byy,bw,bh,Rz.indiv?'SETUP':'MENU','Esc',null,false);hits.push({x:bx+bw+12,y:byy,w:bw,h:bh,fn:()=>{scene=Rz.indiv?'solo':'title';}});
+  const bx=full?1000:730,byy=full?636:Rz.indiv?648:560,bw=full?130:250,bh=full||Rz.indiv?56:72;
+  menuItem(0,bx,byy,bw,bh,'AGAIN',TX('Enter',''),null,true);hits.push({x:bx,y:byy,w:bw,h:bh,fn:()=>newRace(Rz.key)});
+  menuItem(1,bx+bw+12,byy,bw,bh,Rz.indiv?'SETUP':'MENU',TX('Esc',''),null,false);hits.push({x:bx+bw+12,y:byy,w:bw,h:bh,fn:()=>{scene=Rz.indiv?'solo':'title';}});
   if(toast)drawToast();
 }
 
-/* ---------------- rankings: one shared board for every device (Supabase) ---------------- */
+/* ---------------- rankings: one shared board per race, for every device (Supabase) ---------------- */
 const SB_URL='https://whmjxpogqbzuopuxugwl.supabase.co/rest/v1/scores',SB_KEY='sb_publishable_wWicTes6DLe1TaeT9pfstw_xMzPFwfH';
-const RK={dmr:{rows:null,t:0,state:'idle',err:''},quick:{rows:null,t:0,state:'idle',err:''},mode:'dmr',back:'title',busy:{}};
+// one board per race. min/max: the range the database accepts; min is quicker than the game can run
+const RB=[
+ {id:'dmr',key:'dmr',label:'FULL DMR',nm:'Full DMR',min:430,max:3600},
+ {id:'quick',key:'quick',label:'QUICK DMR',nm:'Quick DMR',min:100,max:1200},
+ {id:'solo200',key:'solo200',label:'200 M',nm:'200 m',min:17,max:300},
+ {id:'solo400',key:'solo400',label:'400 M',nm:'400 m',min:35,max:600},
+ {id:'solo800',key:'solo800',label:'800 M',nm:'800 m',min:77,max:900},
+ {id:'solo1200',key:'solo1200',label:'1200 M',nm:'1200 m',min:120,max:1200},
+ {id:'solomile',key:'solo'+MILE,label:'MILE',nm:'mile',min:165,max:1800},
+ {id:'solo3000',key:'solo3000',label:'3000 M',nm:'3000 m',min:325,max:3600},
+];
+const boardOf=k=>RB.find(b=>b.id===k||b.key===k)||null;
+const RK={mode:'dmr',back:'title',busy:{}};RB.forEach(b=>{RK[b.id]={rows:null,t:0,state:'idle',err:''};});
 async function sb(q,opt){
   const r=await fetch(SB_URL+q,Object.assign({cache:'no-store'},opt,{headers:Object.assign({apikey:SB_KEY,'Content-Type':'application/json'},opt&&opt.headers)}));
   const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null;}catch(e){}
   if(!r.ok){const e=new Error(j&&j.message||'HTTP '+r.status);e.code=j&&j.code;throw e;}
   return j;
 }
-const rkErr=e=>e&&e.code==='PGRST205'?'Rankings aren’t switched on yet.':e&&(e.code==='23514'||e.code==='42501')?'The rankings didn’t accept that time.':'Couldn’t reach the rankings. Check your connection.';
+const rkErr=(e,id)=>e&&e.code==='PGRST205'?'Rankings aren’t switched on yet.':e&&e.code==='23514'&&id&&id.startsWith('solo')?'This race’s board isn’t switched on yet.':e&&(e.code==='23514'||e.code==='42501')?'The rankings didn’t accept that time.':'Couldn’t reach the rankings. Check your connection.';
 function loadBoard(mode,force){
   const B=RK[mode];if(!force&&B.rows&&performance.now()-B.t<20000)return Promise.resolve(B);
   if(B.p)return B.p;
@@ -1680,36 +1740,38 @@ function loadBoard(mode,force){
     const seen=new Set();B.rows=[];
     for(const r of rows||[]){const k=String(r.name).toLowerCase();if(seen.has(k))continue;seen.add(k);B.rows.push({name:String(r.name),time:+r.time,lineup:r.lineup,at:Date.parse(r.created_at)});}
     B.state='ok';B.t=performance.now();return B;
-  }).catch(e=>{B.state='err';B.err=rkErr(e);return B;}).finally(()=>{B.p=null;});
+  }).catch(e=>{B.state='err';B.err=rkErr(e,mode);return B;}).finally(()=>{B.p=null;});
   return B.p;
 }
 // your best on this device goes up once per name; only a faster time posts again
-function postPB(mode){
-  const pb=save.pb[mode],P=save.posted;
-  if(!save.name||!pb||!(pb.time>=60)||(P.name===save.name&&P[mode]!=null&&P[mode]<=pb.time+0.001))return Promise.resolve(false);
-  if(RK.busy[mode])return RK.busy[mode];
+function postPB(id){
+  const b=boardOf(id),pb=b&&save.pb[b.key],P=save.posted;
+  if(!b||!save.name||!pb||!(pb.time>=b.min&&pb.time<=b.max)||(P.name===save.name&&P[b.id]!=null&&P[b.id]<=pb.time+0.001))return Promise.resolve(false);
+  if(RK.busy[b.id])return RK.busy[b.id];
   const name=save.name,t=pb.time;
-  return RK.busy[mode]=sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode,time:Math.round(t*100)/100,lineup:pb.lineup||null})})
-    .then(()=>{if(save.posted.name!==name)save.posted={name};save.posted[mode]=t;persist();RK[mode].t=0;return true;})
-    .finally(()=>{RK.busy[mode]=null;});
+  return RK.busy[b.id]=sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode:b.id,time:Math.round(t*100)/100,lineup:pb.lineup||null})})
+    .then(()=>{if(save.posted.name!==name)save.posted={name};save.posted[b.id]=t;persist();RK[b.id].t=0;return true;})
+    .finally(()=>{RK.busy[b.id]=null;});
 }
-const syncPBs=()=>Promise.all(['dmr','quick'].map(m=>postPB(m).catch(()=>false)));
+const syncPBs=()=>Promise.all(RB.map(b=>postPB(b.id).catch(()=>false)));
 const wouldRank=(B,t,name)=>{const n=name&&name.toLowerCase();return 1+B.rows.filter(r=>r.time<t-0.004&&r.name.toLowerCase()!==n).length;};
 function rankResults(Rz){
-  if(!Rz||Rz.dq||Rz.time==null||(Rz.key!=='dmr'&&Rz.key!=='quick'))return;
-  const mode=Rz.key,K=Rz.rank={state:save.name?'posting':'noname'};
+  const b=Rz&&boardOf(Rz.key);
+  if(!b||Rz.dq||Rz.time==null)return;
+  const mode=b.id,K=Rz.rank={state:save.name?'posting':'noname',board:b};
   if(!save.name){loadBoard(mode).then(B=>{if(B.state==='ok'){K.would=wouldRank(B,Rz.time,null);K.total=B.rows.length;}});return;}
   postPB(mode).then(()=>loadBoard(mode,true)).then(B=>{
     if(B.state!=='ok'){K.state='err';K.err=B.err;return;}
     const n=save.name.toLowerCase(),i=B.rows.findIndex(r=>r.name.toLowerCase()===n);
     K.state='ok';K.total=B.rows.length;K.mine=i+1;K.bestT=i>=0?B.rows[i].time:null;K.would=wouldRank(B,Rz.time,save.name);
-  }).catch(e=>{K.state='err';K.err=rkErr(e);});
+  }).catch(e=>{K.state='err';K.err=rkErr(e,mode);});
 }
-function openRanks(mode,back){scene='ranks';RK.mode=mode||RK.mode;RK.back=back||'title';loadBoard(RK.mode,true);}
+function openRanks(k,back){scene='ranks';const b=boardOf(k);if(b)RK.mode=b.id;RK.back=back||'title';loadBoard(RK.mode,true);}
 function rkName(){askName(()=>{if(scene==='ranks')loadBoard(RK.mode,true);});}
 function rankBtn(){if(!results)return;if(!save.name)askName(()=>rankResults(results));else openRanks(results.key,'results');SFX.blip();}
+function rkPick(id){const again=RK.mode===id;RK.mode=id;loadBoard(id,again);if(again)toast={text:'Refreshing',t:0};SFX.blip();}
 function ranksKey(id){
-  if(id==='L'||id==='R'){RK.mode=RK.mode==='dmr'?'quick':'dmr';loadBoard(RK.mode);SFX.blip();}
+  if(id==='L'||id==='R'){const i=RB.findIndex(b=>b.id===RK.mode);rkPick(RB[mod(i+(id==='L'?-1:1),RB.length)].id);}
   else if(id==='OK')rkName();
   else if(id==='RESTART'){loadBoard(RK.mode,true);toast={text:'Refreshing',t:0};}
   else if(id==='ESC'||id==='QUIT')scene=RK.back==='results'&&results?'results':'title';
@@ -1718,23 +1780,26 @@ const lineupTxt=s=>s?String(s).split(',').map(id=>{const a=ROSTER.find(x=>x.id==
 function ago(t){if(!t)return '';const s=(Date.now()-t)/1000;return s<90?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':s<86400*45?Math.round(s/86400)+' d ago':new Date(t).toLocaleDateString();}
 function drawRanks(){
   ctx.fillStyle='rgba(5,5,7,0.62)';ctx.fillRect(0,0,W,H);
-  screenHead('RANKINGS','Everyone who plays, on any device: each name’s best time. Your new PBs post on their own.');
-  const mode=RK.mode,B=RK[mode];
-  [['dmr','FULL DMR'],['quick','QUICK DMR']].forEach(([m,l],i)=>{const x=60+i*200,y=194,w=188,h=44,on=m===mode;
-    rr(x,y,w,h,8);ctx.fillStyle=on?RED:'rgba(16,16,20,0.78)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=1;ctx.stroke();
-    text(l,x+w/2,y+31,24,on?'#fff':'#e4e4ea','center',800,true);hits.push({x,y,w,h,fn:()=>{RK.mode=m;loadBoard(m);SFX.blip();}});});
-  const nw=440,nx=W-60-nw,ny=194;rr(nx,ny,nw,44,8);ctx.fillStyle='rgba(16,16,20,0.78)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.stroke();
-  text(save.name?'YOU: '+save.name.toUpperCase():'SET YOUR NAME TO POST',nx+16,ny+31,23,save.name?'#fff':'#ffd84a','left',800,true,290);
-  text(save.name?'Change · Enter':'Enter',nx+nw-16,ny+29,17,'#a9a9b2','right',700);
+  screenHead('RANKINGS','Everyone who plays, on any device: each name’s best time in every race. Your new PBs post on their own.');
+  const b=boardOf(RK.mode)||RB[0],mode=b.id,B=RK[mode],solo=mode.startsWith('solo');
+  // your name
+  const nw=420,nx=W-60-nw,ny=62;rr(nx,ny,nw,44,8);ctx.fillStyle='rgba(16,16,20,0.78)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=1;ctx.stroke();
+  text(save.name?'YOU: '+save.name.toUpperCase():'SET YOUR NAME TO POST',nx+16,ny+31,23,save.name?'#fff':'#ffd84a','left',800,true,280);
+  text(save.name?TX('Change · Enter','Tap to change'):TX('Enter','Tap'),nx+nw-16,ny+29,17,'#a9a9b2','right',700);
   hits.push({x:nx,y:ny,w:nw,h:44,fn:rkName});
+  // one board per race
+  RB.forEach((r,i)=>{const w=138,x=60+i*146,y=194,h=44,on=r.id===mode;
+    rr(x,y,w,h,8);ctx.fillStyle=on?RED:'rgba(16,16,20,0.78)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=1;ctx.stroke();
+    text(r.label,x+w/2,y+30,22,on?'#fff':'#e4e4ea','center',800,true,w-12);hits.push({x,y,w,h,fn:()=>rkPick(r.id)});});
   const tx=60,ty=252,tw=W-120,rh=33;panel(tx,ty,tw,52+10*rh,0.86);
   const cR=tx+20,cN=tx+90,cT=tx+500,cS=tx+540,cL=tx+870,cW=tx+tw-20;
-  [['RANK',cR,'left'],['NAME',cN,'left'],['TIME',cT,'right'],[mode==='dmr'?'BEST STANDARD':'LEVEL',cS,'left'],['LINEUP',cL,'left'],['WHEN',cW,'right']].forEach(c=>text(c[0],c[1],ty+28,15,'#a9a9b2',c[2],800));
-  const msg=(a,b,c)=>{text(a,W/2,ty+190,26,c||'#e4e4ea','center',800,true);if(b)text(b,W/2,ty+222,18,'#a9a9b2','center',700);};
-  if(!B.rows){if(B.state==='err')msg(B.err,'R to try again','#ff8a7a');else msg('Loading…');}
-  else if(!B.rows.length)msg('No times yet.','Finish a '+(mode==='dmr'?'Full':'Quick')+' DMR to be first on the board.');
+  [['RANK',cR,'left'],['NAME',cN,'left'],['TIME',cT,'right'],[mode==='dmr'?'BEST STANDARD':'LEVEL',cS,'left'],[solo?'RUNNER':'LINEUP',cL,'left'],['WHEN',cW,'right']].forEach(c=>text(c[0],c[1],ty+28,15,'#a9a9b2',c[2],800));
+  const msg=(a,s2,c)=>{text(a,W/2,ty+190,26,c||'#e4e4ea','center',800,true);if(s2)text(s2,W/2,ty+222,18,'#a9a9b2','center',700);};
+  if(!B.rows){if(B.state==='err')msg(B.err,TX('R to try again','Tap the race again to retry'),'#ff8a7a');else msg('Loading…');}
+  else if(!B.rows.length)msg('No times yet.','Finish '+(mode==='dmr'?'a Full DMR':mode==='quick'?'a Quick DMR':'an individual '+b.nm)+' to be first on the board.');
   else{
     const me=save.name?save.name.toLowerCase():null,mi=me?B.rows.findIndex(r=>r.name.toLowerCase()===me):-1;
+    const mdef=solo?modeDef(b.key):mode==='quick'?modeDef('quick'):null;
     let list=B.rows.slice(0,10).map((r,i)=>[i,r]);
     if(mi>=10){list=list.slice(0,9);list.push([mi,B.rows[mi]]);}
     list.forEach(([i,r],j)=>{const y=ty+40+j*rh,mine=i===mi,yy=y+24;
@@ -1744,29 +1809,31 @@ function drawRanks(){
       text(r.name.toUpperCase(),cN,yy,22,'#fff','left',800,true,cT-cN-130);
       text(fmt(r.time),cT,yy,22,'#ffd84a','right',800,true);
       if(mode==='dmr'){const S=bestStandard(r.time);text(S?STSHORT[STANDARDS.indexOf(S)]:'—',cS,yy,18,S?S.col:'#a9a9b2','left',800,false,cL-cS-20);}
-      else{const T=tierOf(modeDef('quick'),r.time);text(T[0],cS,yy,18,T[1],'left',800);}
-      text(lineupTxt(r.lineup),cL,yy,17,'#e4e4ea','left',700,false,cW-cL-110);
+      else{const T=tierOf(mdef,r.time);text(T[0],cS,yy,18,T[1],'left',800);}
+      const who=solo?(ROSTER.find(a=>a.id===r.lineup)||{name:'—'}).name:lineupTxt(r.lineup);
+      text(who,cL,yy,17,'#e4e4ea','left',700,false,cW-cL-110);
       text(ago(r.at),cW,yy,17,'#a9a9b2','right',700);
     });
-    text(`${B.rows.length} ${B.rows.length===1?'name':'names'} on the board`+(B.state==='err'?' · offline, showing the last list':''),W-60,H-30,17,'#a9a9b2','right',700);
+    text(`${B.rows.length} ${B.rows.length===1?'name':'names'} on the ${b.nm} board`+(B.state==='err'?' · offline, showing the last list':''),W-60,H-30,17,'#a9a9b2','right',700);
   }
-  text('← → switch board · Enter your name · R refresh · Esc back',60,H-30,17,'#a9a9b2','left',700);
+  menuItem(0,60,H-70,150,50,'BACK','',null,false);hits.push({x:60,y:H-70,w:150,h:50,fn:()=>ranksKey('ESC')});
+  text(TX('← → switch race · Enter your name · R refresh · Esc back','Tap a race to see its board · tap it again to refresh'),230,H-30,17,'#a9a9b2','left',700);
 }
 // the card on the results screen
 function drawRankCard(Rz,x,y,w,h){
   const K=Rz.rank;if(!K)return;
   panel(x,y,w,h,0.86);text('MUNT RANKINGS',x+18,y+26,15,'#a9a9b2','left',800);
-  const bw=206,bh=46,bx=x+w-bw-16,by=y+(h-bh)/2+6;
+  const bw=206,bh=46,bx=x+w-bw-16,by=y+(h-bh)/2+6,bn=(K.board||boardOf(Rz.key)).nm;
   let big='',l1='',l2='',c1='#fff';
   if(K.state==='noname'){l1='Put this time on the board for every device';l2=K.would?`It would rank #${K.would} of ${K.total+1}`:'';}
   else if(K.state==='posting')l1='Posting your time…';
   else if(K.state==='err'){l1=K.err;c1='#ff8a7a';}
   else{const best=K.mine&&K.bestT!=null&&Math.abs(K.bestT-Rz.time)<0.006;big=K.mine?'#'+K.mine:'';
-    l1=best||!K.mine?`of ${K.total} on the ${Rz.key==='dmr'?'Full':'Quick'} DMR board`:`your best ${fmt(K.bestT)} · this run would be #${K.would}`;l2='as '+save.name.toUpperCase();}
+    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT)} · this run would be #${K.would}`;l2='as '+save.name.toUpperCase();}
   let lx=x+18;if(big){text(big,lx,y+h-14,50,'#ffd84a','left',800,true);font(50,800,true);lx+=ctx.measureText(big).width+16;}
   const mw=bx-lx-14;text(l1,lx,y+(l2?56:62),20,c1,'left',800,false,mw);if(l2)text(l2,lx,y+80,17,'#a9a9b2','left',700,false,mw);
   rr(bx,by,bw,bh,8);ctx.fillStyle='rgba(28,28,34,0.95)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.22)';ctx.lineWidth=1;ctx.stroke();
-  text(save.name?'RANKINGS':'POST MY TIME',bx+16,by+32,23,'#fff','left',800,true);text('↑',bx+bw-16,by+32,22,'#ff4b52','right',800,true);
+  text(save.name?'RANKINGS':'POST MY TIME',bx+16,by+32,23,'#fff','left',800,true);text(TX('↑','›'),bx+bw-16,by+32,22,'#ff4b52','right',800,true);
   hits.push({x:bx,y:by,w:bw,h:bh,fn:rankBtn});
 }
 // name dialog: a real text box so phones get their keyboard
@@ -1824,23 +1891,52 @@ window.addEventListener('keyup',e=>{if(!nm.hidden)return;const id=keyId(e);if(!i
 window.addEventListener('blur',()=>{held.L=held.R=false;if(scene==='race'&&race&&race.phase==='run')pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&scene==='race'&&race&&race.phase==='run')pause();});
 const toLogical=e=>{const b=cv.getBoundingClientRect();return {x:(e.clientX-b.left)/b.width*W,y:(e.clientY-b.top)/b.height*H};};
+const inHit=(L,p)=>{for(const h of L)if(p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h)return h;return null;};
+// thumbs often rest on the black bars beside the race, so those count as the screen too
+const onGame=e=>e.target===cv||e.target===document.body||e.target===document.documentElement;
 const touchMap={};
-cv.addEventListener('pointerdown',e=>{
-  auInit();cv.focus();const p=toLogical(e);
-  if(e.pointerType==='touch')touchUsed=true;
-  if(scene==='race'&&!paused){
-    for(const h of rHits)if(p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h){e.preventDefault();h.fn();return;}
-    if(e.pointerType!=='touch')return;
-    e.preventDefault();
-    const z=p.y>H*0.55&&p.x<W*0.36?'L':p.y>H*0.55&&p.x>W*0.64?'R':p.y>H*0.55?'U':(p.x<W/2?'L':'R');
-    touchMap[e.pointerId]=z;onDown(z,e.timeStamp);return;
+window.addEventListener('pointerdown',e=>{
+  if(!nm.hidden||!onGame(e))return;
+  auInit();cv.focus();const p=toLogical(e),touch=e.pointerType==='touch';
+  if(touch)touchUsed=true;
+  if(scene==='race'){
+    const h=inHit(rHits,p);if(h){e.preventDefault();h.fn();return;}
+    if(paused){unpause();return;}
+    if(!touch)return;
+    e.preventDefault();stepDown(e,p);return;
   }
-  if(scene==='race'&&paused){unpause();return;}
-  for(const h of hits)if(p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h){h.fn();return;}
+  const h=inHit(hits,p);if(h)h.fn();
 });
-const endTouch=e=>{const z=touchMap[e.pointerId];if(z){delete touchMap[e.pointerId];onUp(z,e.timeStamp);}};
-cv.addEventListener('pointerup',endTouch);cv.addEventListener('pointercancel',endTouch);
-cv.addEventListener('pointermove',e=>{if(scene==='race')return;const p=toLogical(e);let over=false;for(const h of hits)if(h.hover&&p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h){h.hover();over=true;}cv.style.cursor=over?'pointer':'default';});
+// a thumb on the left or right half is a step; flicking it up is the baton pass
+function stepDown(e,p){
+  const z=p.x<W/2?'L':'R',R=race,a=ctrlAth(),tp={x:e.clientX,y:e.clientY,t:e.timeStamp,z,up:false,wait:null};
+  touchMap[e.pointerId]=tp;
+  // same side as the last step: it may be the start of a swipe, so wait a moment, but score the step at the time it landed
+  if(R.phase==='run'&&R.started&&a.state==='ctrl'&&a.lastKey===z&&R.cur<R.aths.length-1){
+    const t=evRT(e.timeStamp);
+    tp.wait=setTimeout(()=>{tp.wait=null;if(!tp.up&&scene==='race'&&race===R&&!paused&&R.phase==='run')press(z,t);},90);
+    return;
+  }
+  onDown(z,e.timeStamp);
+}
+window.addEventListener('pointermove',e=>{
+  const tp=touchMap[e.pointerId];
+  if(tp){
+    if(!tp.up&&scene==='race'&&!paused){const dx=e.clientX-tp.x,dy=e.clientY-tp.y;
+      if(dy<-24&&-dy>Math.abs(dx)*1.2&&e.timeStamp-tp.t<450){tp.up=true;if(tp.wait){clearTimeout(tp.wait);tp.wait=null;}onDown('U',e.timeStamp);}}
+    return;
+  }
+  if(scene==='race'||e.pointerType==='touch')return;
+  const p=toLogical(e);let over=false;for(const h of hits)if(h.hover&&p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h){h.hover();over=true;}cv.style.cursor=over?'pointer':'default';
+});
+const endTouch=e=>{const tp=touchMap[e.pointerId];if(tp){delete touchMap[e.pointerId];onUp(tp.z,e.timeStamp);}};
+// iPhones only let sound start when a finger lifts
+window.addEventListener('pointerup',e=>{endTouch(e);if(nm.hidden)auInit();});
+window.addEventListener('pointercancel',endTouch);
+// turned upright mid-race: stop the clock until the phone is sideways again
+const PORTRAIT=matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 700px)');
+const onTurn=()=>{if(!PORTRAIT.matches)return;held.L=held.R=false;if(scene==='race'&&race&&!paused&&['intro','marks','set','run'].includes(race.phase))pause();};
+if(PORTRAIT.addEventListener)PORTRAIT.addEventListener('change',onTurn);else if(PORTRAIT.addListener)PORTRAIT.addListener(onTurn);
 
 /* ---------------- loop ---------------- */
 function frame(ts){
@@ -1860,7 +1956,7 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__munt={DBG,get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;}};
+window.__munt={DBG,get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;}};
 }
 </script>
 </body>
