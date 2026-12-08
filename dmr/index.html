@@ -882,13 +882,21 @@ function rivTime(rv,D){
   while(rv.s<D.d&&t<4000){rivStep(rv,D,h);t+=h;}
   const T=t-(rv.s-D.d)/Math.max(rv.v,0.1);rv.s=s;rv.v=v;rv.ft=ft;return T;
 }
+// the rest of the field: fellow Munters with their own looks, not squad members, so nobody mistakes them for names on the rankings
+const MUNTER={skin:['#f1c9a8','#e8b892','#d29a6c','#b47a50','#8c5a3a','#f4d3b8','#6f4630'],hair:['#1d1410','#3a2618','#6b4a2f','#a57843','#d8b46a','#121212','#8a3b1c'],
+  hs:['tousled','curtain','curly','swept','fluffy','mop','side','shaggy'],shoe:['#ff4fa3','#20d0b0','#ffb000','#7a5cff','#3ad14f','#ff5a2a','#f4f4f4','#2e7dff'],shoe2:['#ffffff','#151515','#ffd23f']};
+const pickOne=a=>a[(Math.random()*a.length)|0];
+function mkMunter(kit,D,num){
+  return Object.assign(mkSolo(ROSTER[0].id,kit,D,num),{id:'munter'+num,name:'FELLOW MUNTER',key:'FM',trait:'',tdesc:'',
+    skin:pickOne(MUNTER.skin),hair:pickOne(MUNTER.hair),hs:pickOne(MUNTER.hs),shoe:pickOne(MUNTER.shoe),shoe2:pickOne(MUNTER.shoe2),
+    glasses:Math.random()<0.15,cheeks:false,vmax:D.vmax,bud:1,passW:0,perfW:0,grit:0});   // rivals race on pace, not on traits
+}
 function mkRivals(R){
   const S=save.solo,D=R.m.D,F=FIELDS[S.field]||FIELDS[1],par=D.d/R.m.runner.vth+2;
-  const pool=ROSTER.filter(a=>a.id!==S.id).sort(()=>Math.random()-0.5).slice(0,5);
   const kits=KITS.filter(k=>k.id!==S.kit).sort(()=>Math.random()-0.5);
   const mult=F.m.slice().sort(()=>Math.random()-0.5);
-  return pool.map((a,i)=>{
-    const r=mkSolo(a.id,kits[i].id,D,i+2);r.vmax=D.vmax;   // rivals race on pace, not on traits
+  return [0,1,2,3,4].map(i=>{
+    const r=mkMunter(kits[i].id,D,i+2);
     const rv={r,lane:i+1,lat:LANE_LAT[i+1],s:-0.3,v:0,G:Math.random()*2,ft:null,react:0.14+Math.random()*0.09,ph:Math.random()*6.3,
       target:par*mult[i],kick:clamp(D.d*0.18,30,260),kb:D.d<=400?0.015:0.07+Math.random()*0.05,vc:D.vth};
     let lo=D.d/rv.target*0.7,hi=D.d/rv.target*1.5;
@@ -1236,7 +1244,7 @@ function soloKey(id){
 }
 function drawSoloSetup(){
   ctx.fillStyle='rgba(5,5,7,0.6)';ctx.fillRect(0,0,W,H);
-  screenHead('INDIVIDUAL RACE','Your runner, your colours, your distance. Five of the squad line up beside you in their own kits.');
+  screenHead('INDIVIDUAL RACE','Your runner, your colours, your distance. Five fellow Munters line up beside you in their own kits.');
   const S=save.solo,D=soloD(),a=athlete(S.id),K=kitOf(S.kit),F=FIELDS[S.field],pb=save.pb['solo'+D.d];
   const rows=[
     ['RUNNER',a.trait+' · '+a.tdesc,'◀ '+a.name+' ▶'],
@@ -1294,7 +1302,7 @@ function fieldLine(Rz,x0,gy){
   const f=Rz.field;if(!f)return;
   f.forEach((it,i)=>{const x=x0+i*92;drawRunnerFront(it.r,x,gy,70,gtime);
     rr(x-44,gy+10,88,44,7);ctx.fillStyle=it.me?'rgba(216,16,26,0.85)':'rgba(10,10,13,0.85)';ctx.fill();
-    text(ORD(i+1),x,gy+28,15,i<3?PLACECOL(i+1):'#e4e4ea','center',800);text(it.r.name,x,gy+47,15,'#fff','center',800,true,84);});
+    text(ORD(i+1),x,gy+28,15,i<3?PLACECOL(i+1):'#e4e4ea','center',800);text(it.r.name,x,gy+47,it.r.name.length>10?13:15,'#fff','center',800,true,84);});
 }
 
 /* ---------------- race rendering ---------------- */
