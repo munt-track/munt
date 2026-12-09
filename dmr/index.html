@@ -176,8 +176,18 @@ const QZ={stumble:0.4,rushed:0.65,perf0:0.85,perf1:1.12,good1:1.4,max:1.7};
 const perfZ=r=>[QZ.perf0-0.04*r.perfW,QZ.perf1+0.05*r.perfW];   // a runner's PERFECT band on the beat
 const passZ=(a,b)=>{const w=Math.max(a.r.passW,b.r.passW);return [0.6-0.2*w,1.6+0.4*w,2.5+0.3*w];};  // PERFECT lo, hi, reach
 const aMax=(r,v)=>r.a0*Math.max(0,1-v/(r.vmax+0.4))+0.35;
-// empty: you can barely hold the cruise line
-const vcap=a=>{const r=a.r;return a.tied?(r.xc-TIE[0]+0.03*r.grit)*r.vth:a.E>=0.1?r.vmax:lerp(0.97*r.vr,r.vmax,a.E/0.1);};
+// out of steam: the cap slides from where you were down to just under the cruise line, a little at a time
+const STEAM={soon:2.5,m:2.5,k:0.3};   // fade starts up to soon s early (m × the time you'd run empty); loses k × the drop per second
+const vfloor=r=>(r.xc-TIE[0]+0.03*r.grit)*r.vth;
+const capE=(r,E)=>E>=0.1?r.vmax:lerp(0.97*r.vr,r.vmax,E/0.1);
+const vcap=a=>{const r=a.r;return a.tied?Math.max(vfloor(r),Math.min(capE(r,a.E),a.steamV!=null?a.steamV:0)):capE(r,a.E);};
+// hold this pace: does the tank empty before the line? returns seconds to empty and to the line, or null if you make it
+function steamAhead(a){
+  const r=a.r,end=a.L.end,dt=0.05;let E=a.E,v=a.v,s=a.s,t=0;
+  while(t<STEAM.soon&&s<end){const c=capE(r,E);if(v>c)v-=(v-c)*1.5*dt;E-=eRate(a,v)*dt;s+=v*dt;t+=dt;
+    if(E<=0)return s>=end?null:{te:t,tf:t+(end-s)/Math.max(v,0.5)};}
+  return null;
+}
 // energy per race second: positive burns, negative refills
 function eRate(a,v,econ){
   const r=a.r,ex=v/r.vth-r.xc,k=r.vth/a.L.dist;
@@ -932,9 +942,14 @@ function moveCtrl(a,h,hr){
   const T=1/beat(r,a.v),since=R.rt-a.tLastR;
   if(a.fallT>0)a.v=Math.max(0,a.v-3*hr);
   else if(since>1.45*T)a.v=Math.max(0,a.v-(0.7+0.12*a.v)*h);
-  a.E=clamp(a.E-eRate(a,a.v)*h,0,1);
-  if(a.E<=0&&!a.tied){a.tied=true;R.faded=true;R.stats.tied=(R.stats.tied||0)+1;addMsg('TIED UP! Ease off to get energy back','#ff5a4f');}
-  else if(a.tied&&a.E>=TIE[1])a.tied=false;
+  const burn=eRate(a,a.v);a.E=clamp(a.E-burn*h,0,1);
+  // on course to empty before the line? you run out of steam a little sooner, and fade gradually instead of hitting a wall.
+  // Run so you reach the line first and nothing changes
+  // the longer you'd run on empty, the sooner the steam goes (up to STEAM.soon seconds early)
+  const ah=!a.tied&&a.E>0&&a.E<0.35&&burn>0?steamAhead(a):null;
+  if(!a.tied&&(a.E<=0||(ah&&ah.te<=Math.min(STEAM.soon,STEAM.m*(ah.tf-ah.te))))){a.tied=true;a.steamV=a.v;a.steamD=STEAM.k*Math.max(0.5,a.v-vfloor(a.r));a.tieE=a.E;R.faded=true;R.stats.tied=(R.stats.tied||0)+1;addMsg('OUT OF STEAM! Ease off to get energy back','#ff5a4f');}
+  else if(a.tied&&a.E>=Math.max(TIE[1],a.tieE||0)&&a.v<=a.r.xc*a.r.vth+0.05){a.tied=false;a.steamV=null;}
+  if(a.tied)a.steamV=Math.max(vfloor(a.r),(a.steamV!=null?a.steamV:a.v)-(a.steamD||1)*h);
   const cap=vcap(a);if(a.v>cap)a.v-=(a.v-cap)*1.5*h;
   a.B=Math.min(1,a.B+0.12*hr);
   a.s+=a.v*h;a.d=lerp(a.d,R.pLat!=null?R.pLat:0.5,Math.min(1,h*1.5));
@@ -1904,7 +1919,7 @@ function energyBar(c,ef,x,y,w,h){
   ctx.fillStyle=ef<0?'#ff5a4f':'#ffffff';ctx.fillRect(Math.max(x,fx)-2,y-5,4,h+10);
 }
 function energyLine(R,c,ef,x,y,x2,fs){
-  if(c.tied&&runningNow(R,c)){text('TIED UP',x,y,fs,'#ff5a4f','left',800,true);text('EASE OFF TO GET IT BACK',x2,y,fs,'#ff9a8a','right',800,true,x2-x-fs*5);return;}
+  if(c.tied&&runningNow(R,c)){text('OUT OF STEAM',x,y,fs,'#ff5a4f','left',800,true);text('EASE OFF TO GET IT BACK',x2,y,fs,'#ff9a8a','right',800,true,x2-x-fs*7.6);return;}
   if(ef==null){text(R.started?'':'ENERGY: slow taps save it, fast taps burn it',x,y,fs-1,'#a9a9b2','left',700,false,x2-x);return;}
   const P=c.draft?['DRAFTING','#5fe3ff']:ZONES[paceZone(c.r,c.v)];
   text(P[0],x,y,fs,P[1],'left',800,true);font(fs,800,true);const pw=ctx.measureText(P[0]).width+12;
@@ -2171,7 +2186,7 @@ function renderMenu(){
       ['METER','The bar is the beat of your pace. Tap at the centre to hold it: PERFECT steps also use less energy.'],
       ['','Tap early to speed up, late to ease off. Way early (orange) is RUSHED: it costs balance, and you can fall.'],
       ['ENERGY','Above the cruise line every step burns energy, and faster burns a lot more. Below it, energy comes back.'],
-      ['','Gold ▼ on the pace bar: the fastest pace you can hold to the line. Hit empty and you TIE UP for a while.'],
+      ['','Gold ▼ on the pace bar: the fastest pace you can hold to the line. Go past it and you run out of steam: a long fade until you ease off.'],
       ['DRAFT','In a race, tuck in right behind a runner: drafting saves 30%. Tap faster to swing out and pass. Then kick.'],
       ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start: back to your marks.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
       ['DIVE',TX('In the last metres, hold ← and → together to dive: your chest crosses first. Too early and you face-plant short.','In the last metres, hold both thumbs down to dive: your chest crosses first. Too early and you face-plant short.')],
@@ -2265,7 +2280,7 @@ function renderResults(){
   }
   drawRankCard(Rz,tx-16,full?526:Rz.indiv?540:340,640,96);
   const S=Rz.stats,tot=S.perfect+S.good+S.rushed+S.late||1;
-  const st=[['REACTION',S.react!=null?S.react.toFixed(3)+' s':'--'],['PERFECT STEPS',Math.round(100*S.perfect/tot)+'%'],['BEST STREAK',String(S.best)],['STUMBLE·FALL',S.stumbles+' · '+S.falls],['TIED UP',String(S.tied||0)]];
+  const st=[['REACTION',S.react!=null?S.react.toFixed(3)+' s':'--'],['PERFECT STEPS',Math.round(100*S.perfect/tot)+'%'],['BEST STREAK',String(S.best)],['STUMBLE·FALL',S.stumbles+' · '+S.falls],['OUT OF STEAM',String(S.tied||0)]];
   st.forEach((s,i)=>{const x=62+i*112,yy=full?398:384;text(s[0],x,yy,14,'#a9a9b2','left',800);text(s[1],x,yy+28,26,'#fff','left',800,true);});
   if(Rz.coach){font(18,700,true);ctx.textAlign='left';ctx.fillStyle='#e4e4ea';ctx.fillText(`“${Rz.coach}”`,62,466,560);text('COACH RAMOD',62,488,14,'#ff4b52','left',800);}
   if(Rz.indiv)fieldLine(Rz,96,632);else lineup(124,632,78,null);
@@ -2688,7 +2703,7 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__munt={DBG,updateRace,rivTime,parseTag,lookCode,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,loadToday,postDaily,rkView,openRanks,ranksKey,dayKey,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
+window.__munt={STEAM,DBG,updateRace,rivTime,parseTag,lookCode,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,loadToday,postDaily,rkView,openRanks,ranksKey,dayKey,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
 }
 </script>
 </body>
