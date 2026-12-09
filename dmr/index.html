@@ -777,14 +777,23 @@ function press(k,t){
   if(held[o]&&diveOK(a)){startDive(a);return;}
   if(a.lock>0||a.fallT>0)return;
   if(a.lastKey===null){a.lastKey=k;a.tLastR=t;a.lastDt=0;SFX.step(k);return;}
-  // near the line a bad step may be the first half of a dive: hold the stumble back for a moment
-  if(k===a.lastKey){if(diveOK(a)){a.wfT=t;a.wfWhy='WRONG FOOT!';return;}stumble(a,'WRONG FOOT!');return;}
-  const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T,drive=a.v<0.85*r.vr&&(a.s-a.L.start<40||a.redrive);
+  const drive=a.v<0.85*r.vr&&(a.s-a.L.start<40||a.redrive),loose=drive||(a.driveT!=null&&t-a.driveT<0.8);
+  if(k===a.lastKey){
+    // near the line a bad step may be the first half of a dive: hold the stumble back for a moment
+    if(diveOK(a)){a.wfT=t;a.wfWhy='WRONG FOOT!';return;}
+    // out of the blocks you mash: a double tap there (or just after) is simply the next step
+    if(loose)k=o;else{stumble(a,'WRONG FOOT!');return;}
+  }
+  if(drive)a.driveT=t;
+  const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T;
   footLock(a,k,t);
   a.lastKey=k;a.steps++;a.tLastR=t;a.tLast=R.t;R.stats.steps++;a.qR=q;
-  if(q<QZ.stumble&&a.v>3&&!drive){if(diveOK(a)){a.wfT=t;a.wfWhy='TOO FAST!';return;}stumble(a,'TOO FAST!');return;}
+  // still mashing just after the drive ends: those taps go nowhere, but you have a moment to settle before they trip you
+  const settle=!drive&&loose&&q<QZ.rushed;
+  if(q<QZ.stumble&&a.v>3&&!drive&&!settle){if(diveOK(a)){a.wfT=t;a.wfWhy='TOO FAST!';return;}stumble(a,'TOO FAST!');return;}
   let Q,push;
   if(drive&&q<perfZ(r)[0]){Q='DRIVE';push=DRIVE_PUSH;a.econ=1.0;R.stats.good++;a.drove=true;}   // out of the blocks: pump as fast as you like
+  else if(settle){Q='SETTLE';push=0;a.econ=1.1;R.stats.rushed++;}
   else if(q<QZ.rushed){Q='RUSHED';push=0.6;a.B-=0.14;a.econ=1.15;R.stats.rushed++;}
   else if(q>QZ.good1){Q='LATE';push=0;a.econ=1.0;R.stats.late++;}
   else if(q>=perfZ(r)[0]&&q<=perfZ(r)[1]){Q='PERFECT';push=1;a.B=Math.min(1,a.B+0.06);a.econ=0.92;R.stats.perfect++;}
@@ -1889,7 +1898,7 @@ function meter(R,c,mx,my,mw,mh,run){
   if(c.qR!=null&&c.qT>0){const lx=mx+mw*clamp(c.qR,0,M)/M;ctx.globalAlpha=clamp(c.qT/0.6,0,1);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(lx,my+mh+2);ctx.lineTo(lx-k,my+mh+2+k*1.3);ctx.lineTo(lx+k,my+mh+2+k*1.3);ctx.fill();ctx.globalAlpha=1;}
   ctx.fillStyle='#ffffff';ctx.shadowColor='#fff';ctx.shadowBlur=10;ctx.fillRect(x-cw/2,my-6,cw,mh+12);ctx.shadowBlur=0;
 }
-const QCOL={DRIVE:'#7fd0ff',PERFECT:'#3fd17a',GOOD:'#a9d84a',UNEVEN:'#ffd84a',RUSHED:'#ff8a3d',LATE:'#a9a9b2',STUMBLE:'#ff5a4f',FELL:'#ff5a4f'};
+const QCOL={DRIVE:'#7fd0ff',SETTLE:'#7fd0ff',PERFECT:'#3fd17a',GOOD:'#a9d84a',UNEVEN:'#ffd84a',RUSHED:'#ff8a3d',LATE:'#a9a9b2',STUMBLE:'#ff5a4f',FELL:'#ff5a4f'};
 function meterQ(R,c,x,y,fs){if(!(c.q&&c.qT>0))return false;ctx.globalAlpha=clamp(c.qT/0.3,0,1);text(c.q+(c.q==='PERFECT'&&R.streak>=3?'  ×'+R.streak:''),x,y,fs,QCOL[c.q]||'#fff','center',800,true);ctx.globalAlpha=1;return true;}
 // phones: clock, place, laps and the three bars, all big; nothing else
 function hudPhone(R){
@@ -2131,7 +2140,7 @@ function renderMenu(){
     dtext('HOW TO PLAY',84,100,44,'#fff');
     const rows=[
       ['RUN',TX('Tap ← and → (or A and D) one after the other. Your tap speed is your running speed. Same key twice = stumble.','Tap the left and right halves of the screen, one after the other. Your tap speed is your running speed.')],
-      ['','Out of the blocks, pump as fast as you like (DRIVE). Then settle into your pace: nothing holds it for you.'],
+      ['','Out of the blocks, pump as fast as you like, in any order (DRIVE). Then settle into your pace: nothing holds it for you.'],
       ['METER','The bar is the beat of your pace. Tap at the centre to hold it: PERFECT steps also use less energy.'],
       ['','Tap early to speed up, late to ease off. Way early (orange) is RUSHED: it costs balance, and you can fall.'],
       ['ENERGY','Above the cruise line every step burns energy, and faster burns a lot more. Below it, energy comes back.'],
@@ -2142,7 +2151,7 @@ function renderMenu(){
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
       ['SOLO',TX('INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. C before the gun = first person.','INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. CAMERA before the gun.')],
       ['SQUAD','DMR LINEUP subs anyone in for Moeller or reorders the legs. QUALIFYING shows the nationals standards.'],
-      ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device.'],
+      ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device. TODAY shows the day’s best.'],
       [TX('MUSIC','PAUSE'),TX('Every race has its own track. N turns music on or off, M mutes everything. Esc pauses.','Tap PAUSE in the top corner to resume, restart, quit or turn the sound off.')],
     ];
     rows.forEach((r,i)=>{const y=142+i*36.5;if(r[0])text(r[0],84,y,22,'#ffd84a','left',800);text(r[1],200,y,21,'#ffffff','left',600,false,W-300);});
