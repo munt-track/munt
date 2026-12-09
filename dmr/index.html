@@ -169,7 +169,7 @@ const vOfBeat=(r,f)=>r.vr*Math.pow(Math.max(0,f-BEAT0)/(r.bth-BEAT0),1/GAM);
 // race clock runs PACE x real time once you are away; exchanges and the finish drop into slow motion
 const PACE=3.0,SLOWMO=1.3,FINMO=1.6,DIVEMO=1.0;
 // the finish-line dive (race seconds, metres): hold both keys inside the last `zone` metres
-const DV={zone:10,air:0.3,reach:0.9,land:0.55,fric:4.5,down:0.6,up:0.5};
+const DV={zone:14,air:0.55,drag:0.06,reach:0.9,land:0.55,fric:4.5,down:0.6,up:0.5};
 // rhythm windows, as a fraction of the beat
 const QZ={stumble:0.4,rushed:0.65,perf0:0.85,perf1:1.12,good1:1.4,max:1.7};
 const perfZ=r=>[QZ.perf0-0.04*r.perfW,QZ.perf1+0.05*r.perfW];   // a runner's PERFECT band on the beat
@@ -755,7 +755,7 @@ function startDive(a){
 }
 function diveStep(a,h){
   const R=race,d=a.dive,c0=a.s+d.reach;d.t+=h;d.T+=h;d.imp=Math.max(0,d.imp-h*4);
-  if(d.ph==='air'){const u=clamp(d.t/DV.air,0,1);a.v=d.v0*(1-0.1*u);d.reach=DV.reach*Math.sin(u*Math.PI/2);
+  if(d.ph==='air'){const u=clamp(d.t/DV.air,0,1);a.v=d.v0*(1-DV.drag*u);d.reach=DV.reach*Math.sin(u*Math.PI/2);
     if(u>=1){d.ph='slide';d.t=0;a.v*=DV.land;d.imp=1;SFX.thud();SFX.slide();R.shake=Math.max(R.shake,0.7);}}
   else if(d.ph==='slide'){a.v=Math.max(0,a.v-DV.fric*h);if(a.v<=0.02){a.v=0;d.ph='down';d.t=0;
     if(a.state==='ctrl'){R.stats.dive='plant';addMsg('FACE PLANT! Dived too early','#ff5a4f');}}}
@@ -978,7 +978,7 @@ function divePose(a,P){
   const d=a.dive,k=diveK(a),Lf=legFK(P.hL,P.kL,P.pL),Rf=legFK(P.hR,P.kR,P.pR),hip0=-Math.min(Lf.low,Rf.low)-(P.drop||0);
   for(const key in DPOSE)P[key]=lerp(P[key]||0,DPOSE[key],k);
   const flat=0.2+0.05*d.imp*Math.abs(Math.sin(d.imp*8));
-  if(d.ph==='air'){const u=clamp(d.t/DV.air,0,1);P.hipY=lerp(hip0,0.2,u*u)+0.16*Math.sin(Math.PI*u);P.lean+=4*u;}
+  if(d.ph==='air'){const u=clamp(d.t/DV.air,0,1);P.hipY=lerp(hip0,0.2,u*u)+0.3*Math.sin(Math.PI*u);P.lean+=4*u;}
   else{P.hipY=lerp(hip0,flat,k);P.lean+=4*d.imp;
     if(d.ph==='down'&&a.state==='ctrl')P.head=lerp(P.head,0,clamp(d.t/0.3,0,1));   // face in the track
     if(a.state==='cool'&&d.ph==='down')P.head+=10*clamp(d.t/0.6,0,1);}             // over the line: head up
