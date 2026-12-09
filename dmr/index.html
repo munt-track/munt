@@ -123,10 +123,15 @@ const ROSTER=[
  {id:'joe',name:'JOE',key:'J',skin:'#f0c6a6',hair:'#5a3d27',hs:'side',glasses:true,shoe:'#22c3a6',shoe2:'#ffffff',trait:'METRONOME',tdesc:'Widest PERFECT window on the beat',perf:1.6},
  {id:'reidyroddy',name:'REIDYRODDY',key:'R',skin:'#efc3a1',hair:'#2f2018',hs:'shaggy',shoe:'#ff5a2a',shoe2:'#ffffff',trait:'GRINDER',tdesc:'Fades the least when tired',grit:1.5},
 ];
+// the engine, with x = speed/vth. Below the cruise line xc you get energy back; above it every step costs
+// the square of how far above you are. A: an even race at xe with PERFECT rhythm empties the tank at the line.
+const XE=[1.06,1.075,1.083,1.083],REC=3.8,DRAFT=0.7,PERF_ECON=0.92,TIE=[0.06,0.04];let DRIVE_PUSH=0.75;
+const ECO=d=>d<=250?[0.60,XE[0]]:d<=450?[0.75,XE[1]]:d<=900?[0.85,XE[2]]:[0.90,XE[3]];
+function withEco(o,d){const [xc,xe]=ECO(d);return Object.assign(o,{xc,xe,vr:xe*o.vth,A:xe/(PERF_ECON*(xe-xc)*(xe-xc))});}
 const DEFAULT_LINEUP=['kaprynski','laquaka','moeller','george'];
 const athlete=id=>ROSTER.find(a=>a.id===id)||ROSTER[0];
 function mkRunner(id,i){const a=athlete(id),L=LEGSPEC[i];
-  return Object.assign({},a,L,{vmax:L.vmax*(1+(a.vmaxM||0)),bud:1+(a.bud||0),passW:a.pass||0,perfW:a.perf||0,grit:a.grit||0,num:i+1});}
+  return withEco(Object.assign({},a,L,{vmax:L.vmax*(1+(a.vmaxM||0)),bud:1+(a.bud||0),passW:a.pass||0,perfW:a.perf||0,grit:a.grit||0,num:i+1}),L.leg);}
 let RUN=DEFAULT_LINEUP.map(mkRunner);
 // Boys DMR marks to chase, slowest first. Standards change every season: check each meet's own site.
 const STANDARDS=[
@@ -150,10 +155,13 @@ const COACH={
   anchor:'George, you get the stick last and you don’t look back.',
   gen:['If it quacks like a duck, it’s a relay team.','You show up on time, we’re copacetic.','I asked for four guys to run a DMR and I got four.'],
 };
-const BUDGET=1.12;
 // cad: how fast the legs cycle on screen (steps per race second). beat: how fast YOU tap (taps per real second).
 const cad=(r,v)=>r.f0+r.k*Math.max(0,v);
-const BEAT0=2.0,beat=(r,v)=>BEAT0+(r.bth-BEAT0)*Math.max(0,v)/r.vth;
+// your tap tempo IS your pace: bth taps a second holds race pace, slower taps cruise, faster taps sprint
+const BEAT0=2.0,GAM=2.2;
+const beat=(r,v)=>BEAT0+(r.bth-BEAT0)*Math.pow(Math.max(0,v)/r.vr,GAM);
+const vOfBeat=(r,f)=>r.vr*Math.pow(Math.max(0,f-BEAT0)/(r.bth-BEAT0),1/GAM);
+
 // race clock runs PACE x real time once you are away; exchanges and the finish drop into slow motion
 const PACE=3.0,SLOWMO=1.3,FINMO=1.6;
 // rhythm windows, as a fraction of the beat
@@ -161,7 +169,19 @@ const QZ={stumble:0.4,rushed:0.65,perf0:0.85,perf1:1.12,good1:1.4,max:1.7};
 const perfZ=r=>[QZ.perf0-0.04*r.perfW,QZ.perf1+0.05*r.perfW];   // a runner's PERFECT band on the beat
 const passZ=(a,b)=>{const w=Math.max(a.r.passW,b.r.passW);return [0.6-0.2*w,1.6+0.4*w,2.5+0.3*w];};  // PERFECT lo, hi, reach
 const aMax=(r,v)=>r.a0*Math.max(0,1-v/(r.vmax+0.4))+0.35;
-const vcap=a=>a.E>=0.2?a.r.vmax:lerp((0.85+0.04*a.r.grit)*a.r.vth,a.r.vmax,a.E/0.2);
+// empty: you can barely hold the cruise line
+const vcap=a=>{const r=a.r;return a.tied?(r.xc-TIE[0]+0.03*r.grit)*r.vth:a.E>=0.1?r.vmax:lerp(0.97*r.vr,r.vmax,a.E/0.1);};
+// energy per race second: positive burns, negative refills
+function eRate(a,v,econ){
+  const r=a.r,ex=v/r.vth-r.xc,k=r.vth/a.L.dist;
+  if(ex<=0)return -REC*Math.min(-ex,0.15)*k;
+  return r.A*ex*ex*k/r.bud*(econ==null?a.econ:econ)*(a.draft?DRAFT:1)*(a.E<0.3?1-0.15*r.grit:1);
+}
+// the fastest even pace (as x) that still gets you to the line with nothing left
+function paceGuide(R,c){
+  const r=c.r,togo=Math.max(1,c.L.end-c.s),econ=c.econS||1,Q=c.E*c.L.dist*r.bud/(r.A*econ*togo),u=(Math.sqrt(Q)+Math.sqrt(Q+4*r.xc))/2;
+  return Math.min(u*u,r.vmax/r.vth);
+}
 
 function modeDef(key){
   if(key==='dmr')return {key,title:'FULL DMR',legs:[0,1,2,3],dists:[1200,400,800,MILE]};
@@ -657,7 +677,7 @@ const PHONE=()=>touchUsed&&SC<0.8;               // a phone held sideways: fewer
 const held={L:false,R:false};
 const DBG={timeScale:1,bot:null};
 
-function mkAth(L){return {L,r:L.r,s:L.start-7,v:0,E:1,B:1,G:0.6,off:0,steps:0,lastKey:null,tLast:0,tLastR:0,lastDt:0,lock:0,stT:0,fallT:0,state:'hidden',d:1.15,baton:false,alpha:1,econ:1,reach:0,reachFwd:false,coolT:0,q:null,qT:0,qR:null};}
+function mkAth(L){return {L,r:L.r,s:L.start-7,v:0,E:1,B:1,G:0.6,off:0,steps:0,lastKey:null,tLast:0,tLastR:0,lastDt:0,lock:0,stT:0,fallT:0,state:'hidden',d:1.15,baton:false,alpha:1,econ:1,econS:1,draft:false,reach:0,reachFwd:false,coolT:0,q:null,qT:0,qR:null};}
 function newRace(key){
   const m=modeDef(key),legs=[];let acc=0;
   m.legs.forEach((ri,i)=>{legs.push({i,ri,r:ri<0?m.runner:RUN[ri],dist:m.dists[i],start:acc,end:acc+m.dists[i]});acc+=m.dists[i];});
@@ -720,19 +740,21 @@ function press(k,t){
   const r=a.r;
   if(a.lastKey===null){a.lastKey=k;a.tLastR=t;a.lastDt=0;SFX.step(k);return;}
   if(k===a.lastKey){stumble(a,'WRONG FOOT!');return;}
-  const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T;
+  const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T,drive=a.v<0.85*r.vr&&a.s-a.L.start<40;
   a.lastKey=k;a.steps++;a.tLastR=t;a.tLast=R.t;R.stats.steps++;a.qR=q;
-  if(q<QZ.stumble&&a.v>3){stumble(a,'TOO FAST!');return;}
+  if(q<QZ.stumble&&a.v>3&&!drive){stumble(a,'TOO FAST!');return;}
   let Q,push;
-  if(q<QZ.rushed){Q='RUSHED';push=0.6;a.B-=0.14;a.econ=1.15;R.stats.rushed++;}
+  if(drive&&q<perfZ(r)[0]){Q='DRIVE';push=DRIVE_PUSH;a.econ=1.0;R.stats.good++;a.drove=true;}   // out of the blocks: pump as fast as you like
+  else if(q<QZ.rushed){Q='RUSHED';push=0.6;a.B-=0.14;a.econ=1.15;R.stats.rushed++;}
   else if(q>QZ.good1){Q='LATE';push=0;a.econ=1.0;R.stats.late++;}
   else if(q>=perfZ(r)[0]&&q<=perfZ(r)[1]){Q='PERFECT';push=1;a.B=Math.min(1,a.B+0.06);a.econ=0.92;R.stats.perfect++;}
   else{Q='GOOD';push=0.92;a.B=Math.min(1,a.B+0.03);a.econ=1.0;R.stats.good++;}
-  const cap=vcap(a),vc=clamp(r.vth*(1/dt-BEAT0)/(r.bth-BEAT0),0,cap),v0=a.v;
+  // the tempo of this step sets the speed you run at: nothing pulls you back up to race pace
+  const cap=vcap(a),vc=clamp(vOfBeat(r,1/dt),0,cap),v0=a.v;
   if(vc>a.v)a.v+=(vc-a.v)*0.55*push;
   else a.v-=Math.min((a.v-vc)*0.3,0.45);
-  // keep any steady rhythm and you build up to race pace on your own
-  if(push>0.85&&a.v<r.vth*0.99)a.v=Math.min(cap,a.v+(r.vth-a.v)*0.22);
+  a.econS=lerp(a.econS,a.econ,0.08);
+  if(a.drove&&!drive&&!a.settled){a.settled=true;addMsg('SETTLE INTO YOUR PACE','#7fd0ff');}
   // legs can only accelerate so hard per stride
   a.v=Math.min(a.v,v0+aMax(r,v0)*dt*race.pf*1.4*push);
   a.lastDt=dt;a.q=Q;a.qT=0.6;
@@ -757,7 +779,7 @@ function passBaton(ts,tAt){
   else{q='TIGHT';rc.v=lerp(rc.v,inc.v,0.15)*0.95;}
   R.passT.push(t);R.passQ.push(q);
   inc.state='cool';inc.baton=false;inc.coolT=0;inc.reachFwd=true;
-  rc.state='ctrl';rc.baton=true;rc.tLast=t;rc.tLastR=R.rt;rc.lastDt=0;rc.steps=Math.floor(rc.G);rc.lastKey=null;rc.reach=0;rc.econ=1;
+  rc.state='ctrl';rc.baton=true;rc.tLast=t;rc.tLastR=R.rt;rc.lastDt=0;rc.steps=Math.floor(rc.G);rc.lastKey=null;rc.reach=0;rc.econ=1;rc.econS=1;rc.draft=false;
   R.cur++;R.streak=0;
   addMsg(q+' PASS → '+rc.r.name,q==='PERFECT'?'#7dff9a':q==='GOOD'?'#ffd84a':'#ffb46b');SFX.clack();crowdLevel=0.2;R.flash=0.25;
 }
@@ -802,7 +824,8 @@ function sim(h,hr){
   const R=race,A=R.aths;
   if(R.phase==='run'){R.t+=h;R.rt+=hr;}
   if(R.rivals&&(R.phase==='run'||R.phase==='finish')){R.tr+=h;const D=R.m.D;
-    for(const rv of R.rivals){if(R.tr<rv.react)continue;rivStep(rv,D,h);if(rv.ft==null&&rv.s>=D.d)rv.ft=R.tr-(rv.s-D.d)/Math.max(rv.v,0.1);if(rv.v>0.15)rv.G+=h*cad(rv.r,rv.v);}}
+    for(const rv of R.rivals){if(R.tr<rv.react)continue;rivStep(rv,D,h);
+      if(!rv.kicked&&rv.ft==null&&D.d-rv.s<rv.kick&&rv.plan!=='front'){rv.kicked=true;if(D.d>450&&R.phase==='run'&&Math.abs(rv.s-A[R.cur].s)<45)addMsg(rv.kn+' KICKS!','#ffd84a');}if(rv.ft==null&&rv.s>=D.d)rv.ft=R.tr-(rv.s-D.d)/Math.max(rv.v,0.1);if(rv.v>0.15)rv.G+=h*cad(rv.r,rv.v);}}
   const c=A[R.cur];
   if(R.phase==='run'&&R.started&&c.state==='ctrl')moveCtrl(c,h,hr);
   for(let i=0;i<A.length;i++){const a=A[i];if(a===c&&a.state==='ctrl')continue;aiStep(a,i,h);}
@@ -827,8 +850,9 @@ function moveCtrl(a,h,hr){
   const T=1/beat(r,a.v),since=R.rt-a.tLastR;
   if(a.fallT>0)a.v=Math.max(0,a.v-3*hr);
   else if(since>1.45*T)a.v=Math.max(0,a.v-(0.7+0.12*a.v)*h);
-  if(a.E<0.02)R.faded=true;
-  a.E=Math.max(0,a.E-Math.pow(a.v/r.vth,3.5)*r.vth/(a.L.dist*BUDGET*r.bud)*a.econ*h);
+  a.E=clamp(a.E-eRate(a,a.v)*h,0,1);
+  if(a.E<=0&&!a.tied){a.tied=true;R.faded=true;R.stats.tied=(R.stats.tied||0)+1;addMsg('TIED UP! Ease off to get energy back','#ff5a4f');}
+  else if(a.tied&&a.E>=TIE[1])a.tied=false;
   const cap=vcap(a);if(a.v>cap)a.v-=(a.v-cap)*1.5*h;
   a.B=Math.min(1,a.B+0.12*hr);
   a.s+=a.v*h;a.d=lerp(a.d,R.pLat!=null?R.pLat:0.5,Math.min(1,h*1.5));
@@ -930,18 +954,21 @@ const SOLO_D=[
 ];
 // rival finishing times as a multiple of par
 const FIELDS=[
- {name:'CONFERENCE',sub:'A field you should beat',m:[1.015,1.03,1.045,1.06,1.08]},
- {name:'NATIONALS',sub:'An even race: save something for the kick',m:[0.99,1.0,1.012,1.025,1.04]},
- {name:'OLYMPIC',sub:'Perfect rhythm or bust',m:[0.965,0.975,0.985,0.995,1.01]},
+ {name:'CONFERENCE',sub:'A field you should beat',m:[0.97,0.985,1.0,1.015,1.035]},
+ {name:'NATIONALS',sub:'Pace it right, then kick',m:[0.935,0.945,0.955,0.97,0.985]},
+ {name:'OLYMPIC',sub:'Perfect rhythm, perfect pacing',m:[0.905,0.915,0.925,0.935,0.95]},
 ];
 const LANE_LAT=[0.45,1.45,2.45,3.45,4.45,5.45];   // lane centres, metres out from the kerb
 const soloD=()=>SOLO_D[save.solo.di]||SOLO_D[2];
 function mkSolo(id,kit,D,num){const a=typeof id==='string'?athlete(id):id,K=kitOf(kit);
-  return Object.assign({},a,{leg:D.d,label:D.label,vth:D.vth,vmax:D.vmax*(1+(a.vmaxM||0)),f0:D.f0,k:D.k,a0:D.a0,bth:D.bth,
-    bud:1+(a.bud||0),passW:a.pass||0,perfW:a.perf||0,grit:a.grit||0,num:num||1,kit:K.col,ink:K.ink});}
+  return withEco(Object.assign({},a,{leg:D.d,label:D.label,vth:D.vth,vmax:D.vmax*(1+(a.vmaxM||0)),f0:D.f0,k:D.k,a0:D.a0,bth:D.bth,
+    bud:1+(a.bud||0),passW:a.pass||0,perfW:a.perf||0,grit:a.grit||0,num:num||1,kit:K.col,ink:K.ink}),D.d);}
 function rivStep(rv,D,h){
   if(rv.ft!=null){rv.v=Math.max(1.4,rv.v-1.8*h);rv.s+=rv.v*h;return;}
-  const rem=D.d-rv.s;let vt=rv.vc;
+  const rem=D.d-rv.s,f=rv.s/D.d;let vt=rv.vc;
+  // front-runners go out hard and pay for it late; kickers sit a little slower and close hard
+  if(rv.plan==='front')vt*=f<0.55?1.035:1.035-0.075*Math.min(1,(f-0.55)/0.45);
+  else if(rv.plan==='kick')vt*=0.985;
   if(rem<rv.kick)vt*=1+rv.kb*clamp((rv.kick-rem)/(rv.kick*0.35),0,1);
   vt*=1+0.012*Math.sin(rv.s*0.045+rv.ph);
   const am=rv.r.a0*Math.max(0,1-rv.v/(rv.r.vmax+0.4))+0.35;
@@ -967,31 +994,38 @@ function mkRivals(R){
   const S=save.solo,D=R.m.D,F=FIELDS[S.field]||FIELDS[1],par=D.d/R.m.runner.vth+2;
   const kits=KITS.filter(k=>k.col!==R.m.runner.kit).sort(()=>Math.random()-0.5);
   const mult=F.m.slice().sort(()=>Math.random()-0.5);
+  const plans=D.d<=450?['even','even','even','even','even']:['front','even','kick','even','kick'].sort(()=>Math.random()-0.5);
   return [0,1,2,3,4].map(i=>{
-    const r=mkMunter(kits[i].id,D,i+2);
-    const rv={r,lane:i+1,lat:LANE_LAT[i+1],s:-0.3,v:0,G:Math.random()*2,ft:null,react:0.14+Math.random()*0.09,ph:Math.random()*6.3,
-      target:par*mult[i],kick:clamp(D.d*0.18,30,260),kb:D.d<=400?0.015:0.07+Math.random()*0.05,vc:D.vth};
+    const r=mkMunter(kits[i].id,D,i+2),plan=plans[i];
+    const rv={r,lane:i+1,lat:LANE_LAT[i+1],s:-0.3,v:0,G:Math.random()*2,ft:null,react:0.14+Math.random()*0.09,ph:Math.random()*6.3,plan,kn:kits[i].name,
+      target:par*mult[i],kick:plan==='kick'?clamp(D.d*0.25,60,400):clamp(D.d*0.18,30,260),kb:D.d<=400?0.015:plan==='kick'?0.11+Math.random()*0.04:plan==='front'?0.02:0.07+Math.random()*0.05,vc:D.vth};
     let lo=D.d/rv.target*0.7,hi=D.d/rv.target*1.5;
     for(let k=0;k<18;k++){rv.vc=(lo+hi)/2;if(rivTime(rv,D)>rv.target)lo=rv.vc;else hi=rv.vc;}
     rv.vc=(lo+hi)/2;return rv;
   });
 }
 // everyone runs their lane line; in the 800 and up they cut in after the break and swing wide to pass
-function laneTarget(selfS,selfLat,base,obs){
+function laneTarget(me,base,obs){
   let t=base;
-  for(let k=0;k<2;k++)for(const o of obs){const ds=o.s-selfS;
-    if(ds>0.05&&ds<2.0&&Math.abs(o.lat-t)<0.8)t=o.lat+0.85;
-    else if(Math.abs(ds)<=1.0&&o.lat<selfLat-0.05&&t<o.lat+0.85)t=o.lat+0.85;}
+  for(let k=0;k<2;k++)for(const o of obs){const ds=o.s-me.s;
+    if(ds>0.05&&ds<2.0&&Math.abs(o.lat-t)<0.8&&(me.v>o.v+0.25||ds<0.6))t=o.lat+0.85;
+    else if(Math.abs(ds)<=1.0&&o.lat<me.lat-0.05&&t<o.lat+0.85)t=o.lat+0.85;}
   return Math.min(t,5.6);
 }
 function soloLanes(R,dt){
   const D=R.m.D,P=ctrlAth(),brk=D.d>=800?(D.d>=1500?30:60):1e9;
-  const all=[{s:P.s,lat:R.pLat}].concat(R.rivals.map(rv=>({s:rv.s,lat:rv.lat,rv})));
+  const all=[{s:P.s,lat:R.pLat,v:P.v}].concat(R.rivals.map(rv=>({s:rv.s,lat:rv.lat,v:rv.ft==null?rv.v:0,rv})));
   for(const it of all){
     const base=it.s>brk?LANE_LAT[0]:LANE_LAT[it.rv?it.rv.lane:0];
-    const t=laneTarget(it.s,it.lat,base,all.filter(o=>o!==it)),nl=it.lat+clamp(t-it.lat,-0.9*dt,0.9*dt);
+    const t=laneTarget(it,base,all.filter(o=>o!==it)),nl=it.lat+clamp(t-it.lat,-0.9*dt,0.9*dt);
     if(it.rv)it.rv.lat=nl;else R.pLat=nl;
   }
+  // tucked in right behind a runner: you match their speed instead of running into them, and the draft saves energy
+  let dr=false;
+  if(R.phase==='run'&&P.state==='ctrl')for(const rv of R.rivals){const ds=rv.s-P.s;if(rv.ft!=null||Math.abs(rv.lat-R.pLat)>0.5)continue;
+    if(ds>0&&ds<0.9&&P.v>rv.v&&P.v<rv.v+0.25)P.v=rv.v;
+    if(ds>0.5&&ds<3.0)dr=true;}
+  P.draft=dr;
 }
 function soloPos(R){if(R.place)return R.place;const P=ctrlAth();let n=1;for(const rv of R.rivals)if(rv.s>P.s+0.01)n++;return n;}
 function rivPose(R,rv){
@@ -1306,7 +1340,7 @@ function btnR(x,y,w,h,key,label,sub,fn,kw){rr(x,y,w,h,10);ctx.fillStyle='rgba(12
 function drawSoloStart(R){
   const camName=R.cam.tgt?'FIRST PERSON':'SIDE VIEW';
   if(PHONE()){
-    if(R.phase==='intro'){panel(W/2-420,340,840,56,0.84);text('Faster taps burn energy · slower taps save it',W/2,379,30,'#fff','center',800,true,800);
+    if(R.phase==='intro'){panel(W/2-420,340,840,56,0.84);text('Slow taps save energy · stay left of the gold ▼ · then kick',W/2,379,30,'#fff','center',800,true,800);
       bigBtn(W/2-410,412,400,140,'CAMERA',camName,false,()=>camToggle(R));bigBtn(W/2+10,412,400,140,'READY','walk to the line',true,()=>toLine(R));}
     else if(R.phase==='marks'||R.phase==='set'||R.phase==='fs')bigBtn(W-414,108,400,84,'CAMERA · '+camName,'',false,()=>camToggle(R));
     return;
@@ -1316,8 +1350,8 @@ function drawSoloStart(R){
     panel(14,178,300,48+rows.length*31,0.82);text('START LIST',30,204,15,'#a9a9b2','left',800);
     rows.forEach((it,i)=>{const y=234+i*31;text(String(it.lane),30,y,18,'#a9a9b2','left',800);rr(52,y-16,9,20,3);ctx.fillStyle=it.r.kit;ctx.fill();
       text(it.r.name+(it.me&&it.r.name!=='YOU'?'  · YOU':''),70,y,20,it.me?'#ffd84a':'#fff','left',800,true,230);});
-    const ty=190+48+rows.length*31;panel(14,ty,300,140,0.82);text('ENERGY',30,ty+26,15,'#a9a9b2','left',800);
-    ['Tap faster: quicker, but burns energy','Tap slower: cruise and save it','PERFECT beats use less energy','White tick on the bar: left at the line'].forEach((t,i)=>text(t,30,ty+54+i*25,18,'#fff','left',700,false,270));
+    const ty=190+48+rows.length*31;panel(14,ty,300,166,0.82);text('PACING',30,ty+26,15,'#a9a9b2','left',800);
+    ['Tap speed = run speed','Slow taps save energy, fast taps burn it','Under the cruise line it comes back','Stay left of the gold ▼ to last','Tuck in behind a runner: −30%'].forEach((t,i)=>text(t,30,ty+54+i*25,18,i===3?'#ffd84a':'#fff','left',700,false,270));
     panel(W-566,372,552,134,0.8);
     btnR(W-552,386,262,66,'C','CAMERA',camName,()=>camToggle(R));
     btnR(W-280,386,262,66,'ENTER','READY','walk to the line',()=>toLine(R),104);
@@ -1647,23 +1681,41 @@ function drawHUD(R){
   keyCap(350,by+9,58,48,'←',run&&(exp==='L'||exp===null),'#ffffff');keyCap(872,by+9,58,48,'→',run&&(exp==='R'||exp===null),'#ffffff');
   const mx=430,mw=420;
   meter(R,c,mx,by+30,mw,16,run);
-  if(!meterQ(R,c,mx+mw/2,by+22,20))text(run?'tap on the beat · faster taps burn energy, slower taps save it':'',mx+mw/2,by+22,15,'rgba(255,255,255,0.55)','center',700,false,mw);
-  // speed
-  panel(958,by,308,66);
-  text(c.v.toFixed(2),1060,by+48,42,c.v>r.vth*1.04?'#ffb46b':c.v>r.vth*0.96?'#7dff9a':'#ffffff','right',800,true);text('m/s',1066,by+48,18,'#a9a9b2','left',700);
-  text(c.v>0.5?`${(400/c.v).toFixed(1)} s /400`:'-- s /400',1252,by+30,20,'#ffffff','right',700);
-  text(`target ${(400/r.vth).toFixed(1)}`,1252,by+54,16,'#a9a9b2','right',700);
+  if(!meterQ(R,c,mx+mw/2,by+22,20))text(run?'tap at the centre to hold your pace':'',mx+mw/2,by+22,15,'rgba(255,255,255,0.55)','center',700,false,mw);
+  {const cx=mx+mw/QZ.max;text('◀ faster',cx-mw*0.13,by+61,12,'#ffb46b','right',800);text('slower ▶',cx+mw*0.13,by+61,12,'#7fd0ff','left',800);}
+  // speed and the pace bar
+  panel(958,by-34,308,100);
+  text(c.v.toFixed(2),1050,by-3,32,run?ZONES[paceZone(r,c.v)][1]:'#fff','right',800,true);text('m/s',1056,by-3,16,'#a9a9b2','left',700);
+  text(c.v>0.5?`${(400/c.v).toFixed(1)} s /400`:'-- s /400',1252,by-5,17,'#e4e4ea','right',700);
+  paceGauge(R,c,972,by+18,280,16);
+  text(run?`▼ fastest you can hold to the ${L.end>=R.total-0.01?'line':'handoff'}: ${(paceGuide(R,c)*r.vth).toFixed(2)}`:'▼ gold: the fastest pace you can hold to the line',972,by+56,14,'#ffd84a','left',700,false,282);
   if(toast)drawToast();
   if(touchUsed&&scene==='race')drawTouch();
 }
+// your pace, in words: under the cruise line energy comes back; race pace empties the tank at the line
+const ZONES=[['RECOVERING','#7fd0ff'],['CRUISING','#7dff9a'],['RACE PACE','#ffffff'],['SPRINTING','#ffb46b']];
+const paceZone=(r,v)=>{const x=v/r.vth;return x<r.xc?0:x<0.97*r.xe?1:x<=1.03*r.xe?2:3;};
+const runningNow=(R,c)=>R.started&&R.phase==='run'&&c.state==='ctrl';
 // energy: what is left at the line (or the handoff) if you hold this speed and rhythm
 function energyAhead(R,c){
-  if(!R.started||R.phase!=='run'||c.state!=='ctrl'||c.v<2){c.efS=null;return null;}
-  const r=c.r,per=Math.pow(c.v/r.vth,2.5)/(c.L.dist*BUDGET*r.bud)*c.econ,ef=c.E-per*Math.max(0,c.L.end-c.s);
+  if(!runningNow(R,c)||c.v<2){c.efS=null;return null;}
+  const per=eRate(c,c.v,c.econS)/c.v,ef=Math.min(1,c.E-per*Math.max(0,c.L.end-c.s));
   c.efS=c.efS==null?ef:lerp(c.efS,ef,0.12);c.efPer=per;return c.efS;
+}
+// the pace bar: the needle is your speed, the gold mark the fastest pace you can hold to the line
+function paceGauge(R,c,x,y,w,h){
+  const r=c.r,x0=Math.max(0.5,r.xc-0.12),x1=r.vmax/r.vth,px=xx=>x+w*clamp((xx-x0)/(x1-x0),0,1);
+  rr(x,y,w,h,h/2);ctx.save();ctx.clip();
+  for(const [a,b,col] of [[x0,r.xc,'#2f6fa8'],[r.xc,0.97*r.xe,'#2e9e5a'],[0.97*r.xe,1.03*r.xe,'#cfd2da'],[1.03*r.xe,x1,'#d8582b']]){
+    if(b<=a)continue;ctx.fillStyle=col;ctx.fillRect(px(a),y,px(b)-px(a),h);}
+  ctx.restore();
+  if(runningNow(R,c)){const gx=px(paceGuide(R,c)),k=Math.max(7,h*0.6);
+    ctx.fillStyle='#ffd84a';ctx.beginPath();ctx.moveTo(gx,y-1);ctx.lineTo(gx-k,y-1-k*1.2);ctx.lineTo(gx+k,y-1-k*1.2);ctx.fill();ctx.fillRect(gx-1.5,y,3,h);}
+  const nx=px(c.v/r.vth);ctx.fillStyle='#fff';ctx.shadowColor='#000';ctx.shadowBlur=6;ctx.fillRect(nx-3,y-4,6,h+8);ctx.shadowBlur=0;
 }
 function energyBar(c,ef,x,y,w,h){
   const ec=c.E>0.45?'#3fd17a':c.E>0.2?'#ffd84a':'#ff5a4f';
+  if(c.tied){rr(x,y,w,h,h/2);ctx.fillStyle=Math.sin(gtime*10)>0?'rgba(255,90,79,0.55)':'rgba(255,90,79,0.2)';ctx.fill();}
   bar(x,y,w,h,c.E,c.E<0.2&&Math.sin(gtime*10)>0?'#ff9a8a':ec);
   if(ef==null)return;
   const fx=x+w*clamp(ef,0,1),ex=x+w*clamp(c.E,0,1);
@@ -1671,11 +1723,12 @@ function energyBar(c,ef,x,y,w,h){
   ctx.fillStyle=ef<0?'#ff5a4f':'#ffffff';ctx.fillRect(Math.max(x,fx)-2,y-5,4,h+10);
 }
 function energyLine(R,c,ef,x,y,x2,fs){
-  if(ef==null){text(R.started?'':'ENERGY: faster taps burn it, slower taps save it',x,y,fs-1,'#a9a9b2','left',700,false,x2-x);return;}
-  const pr=c.v/c.r.vth,P=pr<0.97?['SAVING','#7dff9a']:pr<=1.03?['RACE PACE','#ffffff']:['BURNING','#ffb46b'];
+  if(c.tied&&runningNow(R,c)){text('TIED UP',x,y,fs,'#ff5a4f','left',800,true);text('EASE OFF TO GET IT BACK',x2,y,fs,'#ff9a8a','right',800,true,x2-x-fs*5);return;}
+  if(ef==null){text(R.started?'':'ENERGY: slow taps save it, fast taps burn it',x,y,fs-1,'#a9a9b2','left',700,false,x2-x);return;}
+  const P=c.draft?['DRAFTING','#5fe3ff']:ZONES[paceZone(c.r,c.v)];
   text(P[0],x,y,fs,P[1],'left',800,true);font(fs,800,true);const pw=ctx.measureText(P[0]).width+12;
   const togo=c.L.end-c.s;let t,col;
-  if(ef<0){t='EMPTY IN '+Math.max(0,Math.round(c.E/Math.max(1e-6,c.efPer)))+' m';col='#ff5a4f';}
+  if(ef<0&&c.efPer>0){t='EMPTY IN '+Math.max(0,Math.round(c.E/c.efPer))+' m';col='#ff5a4f';}
   else if(togo<Math.max(60,c.L.dist*0.25)&&ef>0.12){t=Math.round(ef*100)+'% SPARE · KICK!';col='#ffd84a';}
   else{t=(c.L.end>=R.total-0.01?'FINISH ':'HANDOFF ')+'WITH '+Math.round(ef*100)+'%';col='#e4e4ea';}
   text(t,x2,y,fs,col,'right',800,true,x2-x-pw);
@@ -1690,7 +1743,7 @@ function meter(R,c,mx,my,mw,mh,run){
   if(c.qR!=null&&c.qT>0){const lx=mx+mw*clamp(c.qR,0,M)/M;ctx.globalAlpha=clamp(c.qT/0.6,0,1);ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(lx,my+mh+2);ctx.lineTo(lx-k,my+mh+2+k*1.3);ctx.lineTo(lx+k,my+mh+2+k*1.3);ctx.fill();ctx.globalAlpha=1;}
   ctx.fillStyle='#ffffff';ctx.shadowColor='#fff';ctx.shadowBlur=10;ctx.fillRect(x-cw/2,my-6,cw,mh+12);ctx.shadowBlur=0;
 }
-const QCOL={PERFECT:'#3fd17a',GOOD:'#a9d84a',UNEVEN:'#ffd84a',RUSHED:'#ff8a3d',LATE:'#a9a9b2',STUMBLE:'#ff5a4f',FELL:'#ff5a4f'};
+const QCOL={DRIVE:'#7fd0ff',PERFECT:'#3fd17a',GOOD:'#a9d84a',UNEVEN:'#ffd84a',RUSHED:'#ff8a3d',LATE:'#a9a9b2',STUMBLE:'#ff5a4f',FELL:'#ff5a4f'};
 function meterQ(R,c,x,y,fs){if(!(c.q&&c.qT>0))return false;ctx.globalAlpha=clamp(c.qT/0.3,0,1);text(c.q+(c.q==='PERFECT'&&R.streak>=3?'  ×'+R.streak:''),x,y,fs,QCOL[c.q]||'#fff','center',800,true);ctx.globalAlpha=1;return true;}
 // phones: clock, place, laps and the three bars, all big; nothing else
 function hudPhone(R){
@@ -1716,10 +1769,11 @@ function hudPhone(R){
   bar(30,by+93,444,9,c.B,c.B<0.35?'#ff8a3d':'#7fd0ff');
   panel(502,by,494,112,0.88);
   meter(R,c,522,by+58,454,32,run);
-  if(!meterQ(R,c,749,by+40,32))text(run?'tap on the beat':'',749,by+40,24,'rgba(255,255,255,0.6)','center',700);
+  if(!meterQ(R,c,749,by+40,32))text(run?'centre holds your pace':'',749,by+40,24,'rgba(255,255,255,0.6)','center',700);
+  {const cx=522+454/QZ.max;text('◀ faster',cx-50,by+106,17,'#ffb46b','right',800);text('slower ▶',cx+50,by+106,17,'#7fd0ff','left',800);}
   panel(1008,by,258,112,0.88);
-  text(c.v.toFixed(2),1172,by+70,58,c.v>r.vth*1.04?'#ffb46b':c.v>r.vth*0.96?'#7dff9a':'#ffffff','right',800,true);text('m/s',1178,by+70,22,'#a9a9b2','left',700);
-  text('race pace '+r.vth.toFixed(2),1137,by+100,20,'#a9a9b2','center',700);
+  text(c.v.toFixed(2),1168,by+60,52,run?ZONES[paceZone(r,c.v)][1]:'#fff','right',800,true);text('m/s',1174,by+60,22,'#a9a9b2','left',700);
+  paceGauge(R,c,1026,by+80,222,20);
   if(toast)drawToast();
   if(scene==='race')drawTouch();
 }
@@ -1929,13 +1983,13 @@ function renderMenu(){
     panel(48,36,W-96,H-72,0.88);
     dtext('HOW TO PLAY',84,100,44,'#fff');
     const rows=[
-      ['RUN',TX('Tap ← and → (or A and D) one after the other. Tempo is speed: tap faster to run faster, steady to hold it.','Tap the left and right halves of the screen, one after the other. Tempo is speed: tap faster to run faster.')],
-      ['',TX('Keep any steady rhythm and your runner builds up to race pace by themselves. Same key twice or mashing = stumble.','Keep any steady rhythm and your runner builds up to race pace by themselves. Same side twice or mashing = stumble.')],
-      ['METER','The bar is the beat. Tap while the cursor is in the green: dark green is PERFECT, light green is fine.'],
-      ['','Way left (orange) is RUSHED and costs balance; run out of balance and you fall. Too slow and you coast down.'],
-      ['ENERGY','One tank per race (per leg in a relay). Tap faster and you burn it; ease off and you save it. PERFECT steps use less.'],
-      ['','The white tick on the energy bar is what you will have left at the line. SAVING · RACE PACE · BURNING is your pace.'],
-      ['','So: cruise at race pace, then kick when the bar says KICK. Empty the tank early and your legs go heavy.'],
+      ['RUN',TX('Tap ← and → (or A and D) one after the other. Your tap speed is your running speed. Same key twice = stumble.','Tap the left and right halves of the screen, one after the other. Your tap speed is your running speed.')],
+      ['','Out of the blocks, pump as fast as you like (DRIVE). Then settle into your pace: nothing holds it for you.'],
+      ['METER','The bar is the beat of your pace. Tap at the centre to hold it: PERFECT steps also use less energy.'],
+      ['','Tap early to speed up, late to ease off. Way early (orange) is RUSHED: it costs balance, and you can fall.'],
+      ['ENERGY','Above the cruise line every step burns energy, and faster burns a lot more. Below it, energy comes back.'],
+      ['','Gold ▼ on the pace bar: the fastest pace you can hold to the line. Hit empty and you TIE UP for a while.'],
+      ['DRAFT','In a race, tuck in right behind a runner: drafting saves 30%. Tap faster to swing out and pass. Then kick.'],
       ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start. Two = DQ.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
       ['SOLO',TX('INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. C before the gun = first-person camera.','INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. Tap CAMERA before the gun for first person.')],
@@ -1953,13 +2007,13 @@ function renderMenu(){
 function howtoPhone(){
   panel(20,16,W-40,H-32,0.9);dtext('HOW TO PLAY',52,84,46,'#fff');
   const rows=[
-    ['RUN','Tap left, then right. Faster taps = faster running.'],
-    ['BEAT','Tap while the cursor is in the green. PERFECT steps use less energy.'],
-    ['ENERGY','Faster taps burn it, slower taps save it. Cruise, then kick at the end.'],
-    ['TICK','The white tick on the energy bar = what you will have left at the line.'],
+    ['RUN','Tap left, then right. Tap speed = run speed.'],
+    ['BEAT','Centre holds your pace (PERFECT). Early = faster, late = slower.'],
+    ['ENERGY','Fast taps burn it, slow taps save it. Run slow enough and it comes back.'],
+    ['GOLD ▼','The fastest pace you can hold to the line. Stay left of it, then kick.'],
+    ['DRAFT','Tuck in right behind a runner: 30% less energy.'],
     ['START','On SET hold both thumbs down. Lift them on the gun.'],
     ['BATON','In a relay, swipe up at arm\'s reach to pass the baton.'],
-    ['NAME','Set your name once: your PBs go on the rankings by themselves.'],
   ];
   rows.forEach((r,i)=>{const y=152+i*68;text(r[0],52,y,30,'#ffd84a','left',800,true);text(r[1],216,y,30,'#fff','left',700,false,W-280);});
   text('Tap anywhere to go back',W/2,H-44,26,'#a9a9b2','center',700);
@@ -2026,7 +2080,7 @@ function renderResults(){
   }
   drawRankCard(Rz,tx-16,full?526:Rz.indiv?540:340,640,96);
   const S=Rz.stats,tot=S.perfect+S.good+S.rushed+S.late||1;
-  const st=[['REACTION',S.react!=null?S.react.toFixed(3)+' s':'--'],['PERFECT STEPS',Math.round(100*S.perfect/tot)+'%'],['BEST STREAK',String(S.best)],['STUMBLES',String(S.stumbles)],['FALLS',String(S.falls)]];
+  const st=[['REACTION',S.react!=null?S.react.toFixed(3)+' s':'--'],['PERFECT STEPS',Math.round(100*S.perfect/tot)+'%'],['BEST STREAK',String(S.best)],['STUMBLE·FALL',S.stumbles+' · '+S.falls],['TIED UP',String(S.tied||0)]];
   st.forEach((s,i)=>{const x=62+i*112,yy=full?398:384;text(s[0],x,yy,14,'#a9a9b2','left',800);text(s[1],x,yy+28,26,'#fff','left',800,true);});
   if(Rz.coach){font(18,700,true);ctx.textAlign='left';ctx.fillStyle='#e4e4ea';ctx.fillText(`“${Rz.coach}”`,62,466,560);text('COACH RAMOD',62,488,14,'#ff4b52','left',800);}
   if(Rz.indiv)fieldLine(Rz,96,632);else lineup(124,632,78,null);
@@ -2356,7 +2410,7 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__munt={DBG,get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
+window.__munt={DBG,updateRace,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
 }
 </script>
 </body>
