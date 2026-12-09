@@ -242,7 +242,7 @@ function boardRows(rows){
   }).sort((x,y)=>x.time-y.time||Date.parse(x.created_at)-Date.parse(y.created_at));
 }
 // a board time: thousandths when the post carried them, else the hundredths it was stored with
-const fmtB=r=>fmt(r.time,r.prec?3:2);
+const fmtB=r=>fmt(r.time,3);
 
 /* ---------------- audio ---------------- */
 const AU={ctx:null,master:null,noise:null,crowd:null,muted:false};
@@ -1540,7 +1540,7 @@ function drawSoloStart(R){
     panel(14,178,300,48+rows.length*31,0.82);text(R.rankState==='ok'?'START LIST · FROM THE RANKINGS':'START LIST',30,204,15,'#a9a9b2','left',800);
     rows.forEach((it,i)=>{const y=234+i*31,rk=it.rv&&it.rv.rank;text(String(it.lane),30,y,18,'#a9a9b2','left',800);rr(52,y-16,9,20,3);ctx.fillStyle=it.r.kit;ctx.fill();
       text(it.r.name+(it.me&&it.r.name!=='YOU'?'  · YOU':''),70,y,20,it.me?'#ffd84a':'#fff','left',800,true,rk?150:230);
-      if(rk)text('#'+rk+'  '+fmt(it.rv.target,it.rv.prec?3:2),298,y,15,'#a9a9b2','right',700);});
+      if(rk)text('#'+rk+'  '+fmt(it.rv.target,3),298,y,15,'#a9a9b2','right',700);});
     const ty=190+48+rows.length*31;panel(14,ty,300,166,0.82);text('PACING',30,ty+26,15,'#a9a9b2','left',800);
     ['Tap speed = run speed','Slow taps save energy, fast taps burn it','Under the cruise line it comes back','Stay left of the gold ▼ to last','Tuck in behind a runner: −30%'].forEach((t,i)=>text(t,30,ty+54+i*25,18,i===3?'#ffd84a':'#fff','left',700,false,270));
     panel(W-566,372,552,134,0.8);
@@ -2339,7 +2339,7 @@ function rankLines(Rz){const K=Rz.rank,bn=(K.board||boardOf(Rz.key)).nm;let big=
   else if(K.state==='posting')l1='Posting your time…';
   else if(K.state==='err'){l1=K.err;c1='#ff8a7a';}
   else{const best=K.mine&&K.bestT!=null&&Math.abs(K.bestT-Rz.time)<0.006;big=K.mine?'#'+K.mine:'';
-    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT,K.bestP?3:2)} · this run: #${K.would}`;l2='as '+showName(postName());}
+    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT,3)} · this run: #${K.would}`;l2='as '+showName(postName());}
   return {big,l1,l2,c1};}
 
 /* ---------------- rankings: one shared board per race, for every device (Supabase) ---------------- */
@@ -2581,7 +2581,7 @@ function drawRankCard(Rz,x,y,w,h){
   else if(K.state==='posting')l1='Posting your time…';
   else if(K.state==='err'){l1=K.err;c1='#ff8a7a';}
   else{const best=K.mine&&K.bestT!=null&&Math.abs(K.bestT-Rz.time)<0.006;big=K.mine?'#'+K.mine:'';
-    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT,K.bestP?3:2)} · this run would be #${K.would}`;l2='as '+showName(postName());}
+    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT,3)} · this run would be #${K.would}`;l2='as '+showName(postName());}
   let lx=x+18;if(big){text(big,lx,y+h-14,50,'#ffd84a','left',800,true);font(50,800,true);lx+=ctx.measureText(big).width+16;}
   const mw=bx-lx-14;text(l1,lx,y+(l2?56:62),20,c1,'left',800,false,mw);if(l2)text(l2,lx,y+80,17,'#a9a9b2','left',700,false,mw);
   rr(bx,by,bw,bh,8);ctx.fillStyle='rgba(28,28,34,0.95)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.22)';ctx.lineWidth=1;ctx.stroke();
