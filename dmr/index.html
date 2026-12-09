@@ -206,10 +206,22 @@ function legLabel(L){return Math.abs(L.dist-MILE)<0.5?'MILE':Math.abs(L.dist-MIL
 const SKEY='munt-dmr-v1';
 let save={pb:{},legBest:{},lineup:DEFAULT_LINEUP.slice(),music:{mode:'synth',vol:3},name:'',posted:{}};
 const cleanName=v=>String(v||'').replace(/[^A-Za-z0-9 ._'-]/g,'').replace(/^[^A-Za-z0-9]+/,'').replace(/\s+/g,' ').trim().slice(0,16);
-try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&s.pb)save={pb:s.pb||{},legBest:s.legBest||{},lineup:Array.isArray(s.lineup)&&s.lineup.length===4&&s.lineup.every(id=>ROSTER.some(a=>a.id===id))&&new Set(s.lineup).size===4?s.lineup:DEFAULT_LINEUP.slice(),music:s.music&&['synth','file','off'].includes(s.music.mode)&&s.music.vol>=0&&s.music.vol<=3?s.music:{mode:'synth',vol:3},name:typeof s.name==='string'?cleanName(s.name):'',posted:s.posted&&typeof s.posted==='object'?s.posted:{},solo:s.solo,me:s.me,day:s.day&&typeof s.day==='object'&&s.day.best?s.day:null};}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&s.pb)save={pb:s.pb||{},legBest:s.legBest||{},lineup:Array.isArray(s.lineup)&&s.lineup.length===4&&s.lineup.every(id=>ROSTER.some(a=>a.id===id))&&new Set(s.lineup).size===4?s.lineup:DEFAULT_LINEUP.slice(),music:s.music&&['synth','file','off'].includes(s.music.mode)&&s.music.vol>=0&&s.music.vol<=3?s.music:{mode:'synth',vol:3},name:typeof s.name==='string'?cleanName(s.name):'',posted:s.posted&&typeof s.posted==='object'?s.posted:{},solo:s.solo,me:s.me,anon:s.anon,day:s.day&&typeof s.day==='object'&&s.day.best?s.day:null};}catch(e){}
 function setTeam(){RUN=save.lineup.map(mkRunner);}
 setTeam();
 function persist(){try{localStorage.setItem(SKEY,JSON.stringify(save));}catch(e){}}
+// no name? you still go on the boards, as a Mystery Munter with this device's own number
+if(!/^\d{4}$/.test(save.anon||'')){save.anon=String(1000+Math.floor(Math.random()*9000));persist();}
+const ANON_RE=/^Mystery #(\d{4})$/;   // '#' can't be typed in a name, so nobody can take one of these
+const postName=()=>save.name||'Mystery #'+save.anon;
+const isMe=n=>{n=String(n||'').toLowerCase();return n===postName().toLowerCase()||n==='mystery #'+save.anon;};
+const showName=n=>{const m=ANON_RE.exec(n);return m?'MYSTERY MUNTER #'+m[1]:String(n).toUpperCase();};
+// a named post carries this device's number, so the boards can drop the Mystery row it replaces
+const withAnon=l=>save.name?String(l||'').slice(0,74)+'|a'+save.anon:l;
+function boardRows(rows){
+  const claimed=new Set();for(const r of rows||[]){const m=/\|a(\d{4})$/.exec(r.lineup||'');if(m&&!ANON_RE.test(r.name))claimed.add(m[1]);}
+  return (rows||[]).filter(r=>{const m=ANON_RE.exec(r.name);return !(m&&claimed.has(m[1]));}).map(r=>Object.assign({},r,{lineup:String(r.lineup||'').replace(/\|a\d{4}$/,'')||null}));
+}
 
 /* ---------------- audio ---------------- */
 const AU={ctx:null,master:null,noise:null,crowd:null,muted:false};
@@ -1094,9 +1106,9 @@ function rankRunner(row,D,num){
 // who you race on the RANKINGS field: about three just faster than you and two just slower
 function rankPicks(R,par){
   const b=boardOf(R.key),B=b&&RK[b.id];if(!B||B.state!=='ok'||!B.rows)return null;
-  const me=(save.name||'').toLowerCase(),mine=me?B.rows.find(r=>r.name.toLowerCase()===me):null,pb=save.pb[R.key];
+  const mine=B.rows.find(r=>isMe(r.name)),pb=save.pb[R.key];
   const ref=Math.min(mine?mine.time:1e9,pb?pb.time:1e9);const at=ref<1e9?ref:par;
-  const others=B.rows.filter(r=>r.name.toLowerCase()!==me),i=others.filter(r=>r.time<at).length,st=clamp(i-3,0,Math.max(0,others.length-5));
+  const others=B.rows.filter(r=>!isMe(r.name)),i=others.filter(r=>r.time<at).length,st=clamp(i-3,0,Math.max(0,others.length-5));
   return {ref:at,rows:others.slice(st,st+5).map(r=>Object.assign({rank:B.rows.indexOf(r)+1},r))};
 }
 function rivBase(r,i,rnd,plan,target,D,extra){
@@ -1522,7 +1534,7 @@ function soloPreload(){const b=soloBoard(),F=FIELDS[save.solo.field];if(b&&F&&F.
 // what the RANKINGS field will be, said plainly
 function rankSub(){const b=soloBoard(),B=b&&RK[b.id];if(!B||B.state==='idle'||B.state==='loading')return 'Loading the '+(b?b.nm:'')+' board…';
   if(B.state==='err')return 'Can’t reach the board: fellow Munters fill in';
-  const me=(save.name||'').toLowerCase(),n=B.rows.filter(r=>r.name.toLowerCase()!==me).length;
+  const n=B.rows.filter(r=>!isMe(r.name)).length;
   return n?`${Math.min(5,n)} from the ${b.nm} board, around your time`:'Nobody on this board yet: fellow Munters fill in';}
 function soloAdj(row,dir){const S=save.solo;
   if(row===0)S.di=mod(S.di+dir,SOLO_D.length);
@@ -2166,7 +2178,7 @@ function renderMenu(){
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
       ['SOLO',TX('INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. C before the gun = first person.','INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. CAMERA before the gun.')],
       ['SQUAD','DMR LINEUP subs anyone in for Moeller or reorders the legs. QUALIFYING shows the nationals standards.'],
-      ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device. TODAY shows the day’s best.'],
+      ['RANKINGS','Your best time in every race goes on a board everyone sees. No name yet? You’re a Mystery Munter. TODAY shows the day’s best.'],
       [TX('MUSIC','PAUSE'),TX('Every race has its own track. N turns music on or off, M mutes everything. Esc pauses.','Tap PAUSE in the top corner to resume, restart, quit or turn the sound off.')],
     ];
     rows.forEach((r,i)=>{const y=142+i*36.5;if(r[0])text(r[0],84,y,22,'#ffd84a','left',800);text(r[1],200,y,21,'#ffffff','left',600,false,W-300);});
@@ -2294,14 +2306,14 @@ function resultsPhone(Rz){
       if(i>0&&Rz.passQ[i-1]){const q=Rz.passQ[i-1];text('pass '+q.toLowerCase(),1236,y+96,22,q==='PERFECT'?'#7dff9a':q==='GOOD'?'#ffd84a':'#ffb46b','right',700);}});}
   bigBtn(24,592,400,112,'AGAIN','',true,()=>newRace(Rz.key));
   bigBtn(440,592,400,112,Rz.indiv?'SETUP':'MENU','',false,()=>{scene=Rz.indiv?'solo':'title';});
-  bigBtn(856,592,400,112,save.name?'RANKINGS':'POST MY TIME','',false,rankBtn);
+  bigBtn(856,592,400,112,'RANKINGS','',false,rankBtn);
 }
 function rankLines(Rz){const K=Rz.rank,bn=(K.board||boardOf(Rz.key)).nm;let big='',l1='',l2='',c1='#fff';
   if(K.state==='noname'){l1='Post this time for every device';l2=K.would?`It would rank #${K.would} of ${K.total+1}`:'';}
   else if(K.state==='posting')l1='Posting your time…';
   else if(K.state==='err'){l1=K.err;c1='#ff8a7a';}
   else{const best=K.mine&&K.bestT!=null&&Math.abs(K.bestT-Rz.time)<0.006;big=K.mine?'#'+K.mine:'';
-    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT)} · this run: #${K.would}`;l2='as '+save.name.toUpperCase();}
+    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT)} · this run: #${K.would}`;l2='as '+showName(postName());}
   return {big,l1,l2,c1};}
 
 /* ---------------- rankings: one shared board per race, for every device (Supabase) ---------------- */
@@ -2318,7 +2330,7 @@ const RB=[
  {id:'solo3000',key:'solo3000',label:'3000 M',nm:'3000 m',min:325,max:3600},
 ];
 const boardOf=k=>RB.find(b=>b.id===k||b.key===k)||null;
-const RK={mode:'dmr',back:'title',busy:{},view:'all',today:{rows:null,t:0,state:'idle',err:'',day:''}};RB.forEach(b=>{RK[b.id]={rows:null,t:0,state:'idle',err:''};});
+const RK={mode:'dmr',back:'title',busy:{},view:'all',sc:0,scFor:null,box:null,drag:null,today:{rows:null,t:0,state:'idle',err:'',day:''}};RB.forEach(b=>{RK[b.id]={rows:null,t:0,state:'idle',err:''};});
 // "today" is the player's own day: from local midnight
 const dayStart=()=>{const d=new Date();d.setHours(0,0,0,0);return d;};
 const dayKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
@@ -2335,7 +2347,7 @@ function loadBoard(mode,force){
   if(!B.rows)B.state='loading';
   B.p=sb(`?select=name,time,lineup,created_at&mode=eq.${mode}&order=time.asc,created_at.asc&limit=1000`).then(rows=>{
     const seen=new Set();B.rows=[];
-    for(const r of rows||[]){const k=String(r.name).toLowerCase();if(seen.has(k))continue;seen.add(k);B.rows.push({name:String(r.name),time:+r.time,lineup:r.lineup,at:Date.parse(r.created_at)});}
+    for(const r of boardRows(rows)){const k=String(r.name).toLowerCase();if(seen.has(k))continue;seen.add(k);B.rows.push({name:String(r.name),time:+r.time,lineup:r.lineup,at:Date.parse(r.created_at)});}
     B.state='ok';B.t=performance.now();return B;
   }).catch(e=>{B.state='err';B.err=rkErr(e,mode);return B;}).finally(()=>{B.p=null;});
   return B.p;
@@ -2346,7 +2358,7 @@ function loadToday(force){
   if(T.p)return T.p;if(!T.rows||T.day!==k){T.rows=null;T.state='loading';}
   T.p=sb(`?select=name,mode,time,lineup,created_at&created_at=gte.${encodeURIComponent(dayStart().toISOString())}&order=time.asc,created_at.asc&limit=2000`).then(rows=>{
     const by={},seen=new Set();RB.forEach(b=>by[b.id]=[]);
-    for(const r of rows||[]){if(!by[r.mode])continue;const id=r.mode+'|'+String(r.name).toLowerCase();if(seen.has(id))continue;seen.add(id);
+    for(const r of boardRows(rows)){if(!by[r.mode])continue;const id=r.mode+'|'+String(r.name).toLowerCase();if(seen.has(id))continue;seen.add(id);
       by[r.mode].push({name:String(r.name),time:+r.time,lineup:r.lineup,at:Date.parse(r.created_at)});}
     T.rows=by;T.day=k;T.state='ok';T.t=performance.now();return T;
   }).catch(e=>{T.state='err';T.err=rkErr(e);return T;}).finally(()=>{T.p=null;});
@@ -2354,22 +2366,22 @@ function loadToday(force){
 }
 // your best run of the day goes up too (once per improvement), so today's table isn't only PBs
 function postDaily(Rz,pbUp){
-  const b=Rz&&boardOf(Rz.key);if(!b||!save.name||Rz.dq||Rz.time==null)return Promise.resolve(false);
+  const b=Rz&&boardOf(Rz.key),name=postName();if(!b||Rz.dq||Rz.time==null)return Promise.resolve(false);
   const t=Math.round(Rz.time*100)/100;if(!(t>=b.min&&t<=b.max))return Promise.resolve(false);
-  const k=dayKey();if(!save.day||save.day.d!==k||save.day.name!==save.name)save.day={d:k,name:save.name,best:{}};
+  const k=dayKey();if(!save.day||save.day.d!==k||save.day.name!==name)save.day={d:k,name,best:{}};
   const was=save.day.best[b.id];if(was!=null&&was<=t+0.001)return Promise.resolve(false);
   save.day.best[b.id]=t;persist();
   const pb=save.pb[b.key];if(pbUp===true&&pb&&Math.abs(pb.time-Rz.time)<0.006)return Promise.resolve(false);   // this run was a PB and that post already put it up
-  return sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name:save.name,mode:b.id,time:t,lineup:Rz.lineup||null})})
+  return sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode:b.id,time:t,lineup:withAnon(Rz.lineup)||null})})
     .then(()=>{RK.today.t=0;RK[b.id].t=0;return true;}).catch(()=>{if(save.day.best[b.id]===t){if(was==null)delete save.day.best[b.id];else save.day.best[b.id]=was;persist();}return false;});
 }
 // your best on this device goes up once per name; only a faster time posts again
 function postPB(id){
-  const b=boardOf(id),pb=b&&save.pb[b.key],P=save.posted;
-  if(!b||!save.name||!pb||!(pb.time>=b.min&&pb.time<=b.max)||(P.name===save.name&&P[b.id]!=null&&P[b.id]<=pb.time+0.001))return Promise.resolve(false);
+  const b=boardOf(id),pb=b&&save.pb[b.key],P=save.posted,name=postName();
+  if(!b||!pb||!(pb.time>=b.min&&pb.time<=b.max)||(P.name===name&&P[b.id]!=null&&P[b.id]<=pb.time+0.001))return Promise.resolve(false);
   if(RK.busy[b.id])return RK.busy[b.id];
-  const name=save.name,t=pb.time;
-  return RK.busy[b.id]=sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode:b.id,time:Math.round(t*100)/100,lineup:pb.lineup||null})})
+  const t=pb.time;
+  return RK.busy[b.id]=sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode:b.id,time:Math.round(t*100)/100,lineup:withAnon(pb.lineup)||null})})
     .then(()=>{if(save.posted.name!==name)save.posted={name};save.posted[b.id]=t;persist();RK[b.id].t=0;return true;})
     .finally(()=>{RK.busy[b.id]=null;});
 }
@@ -2378,21 +2390,21 @@ const wouldRank=(B,t,name)=>{const n=name&&name.toLowerCase();return 1+B.rows.fi
 function rankResults(Rz){
   const b=Rz&&boardOf(Rz.key);
   if(!b||Rz.dq||Rz.time==null)return;
-  const mode=b.id,K=Rz.rank={state:save.name?'posting':'noname',board:b};
-  if(!save.name){loadBoard(mode).then(B=>{if(B.state==='ok'){K.would=wouldRank(B,Rz.time,null);K.total=B.rows.length;}});return;}
+  const mode=b.id,K=Rz.rank={state:'posting',board:b};
   postPB(mode).catch(()=>false).then(up=>postDaily(Rz,up)).then(()=>loadBoard(mode,true)).then(B=>{
     if(B.state!=='ok'){K.state='err';K.err=B.err;return;}
-    const n=save.name.toLowerCase(),i=B.rows.findIndex(r=>r.name.toLowerCase()===n);
-    K.state='ok';K.total=B.rows.length;K.mine=i+1;K.bestT=i>=0?B.rows[i].time:null;K.would=wouldRank(B,Rz.time,save.name);
+    const i=B.rows.findIndex(r=>isMe(r.name));
+    K.state='ok';K.total=B.rows.length;K.mine=i+1;K.bestT=i>=0?B.rows[i].time:null;K.would=wouldRank(B,Rz.time,postName());
   }).catch(e=>{K.state='err';K.err=rkErr(e,mode);});
 }
-function openRanks(k,back){scene='ranks';const b=boardOf(k);if(b)RK.mode=b.id;RK.back=back||'title';loadBoard(RK.mode,true);if(RK.view==='today')loadToday(true);}
+function openRanks(k,back){scene='ranks';RK.scFor=null;const b=boardOf(k);if(b)RK.mode=b.id;RK.back=back||'title';loadBoard(RK.mode,true);if(RK.view==='today')loadToday(true);}
 function rkView(v){if(RK.view===v)return;RK.view=v;if(v==='today')loadToday(true);else loadBoard(RK.mode,true);SFX.blip();}
 function rkName(){askName(()=>{if(scene==='ranks'){loadBoard(RK.mode,true);if(RK.view==='today')loadToday(true);}});}
-function rankBtn(){if(!results)return;if(!save.name)askName(()=>rankResults(results));else openRanks(results.key,'results');SFX.blip();}
-function rkPick(id){const again=RK.mode===id;RK.mode=id;loadBoard(id,again);if(again)toast={text:'Refreshing',t:0};SFX.blip();}
+function rankBtn(){if(!results)return;openRanks(results.key,'results');SFX.blip();}
+function rkPick(id){const again=RK.mode===id;RK.mode=id;if(!again)RK.scFor=null;loadBoard(id,again);if(again)toast={text:'Refreshing',t:0};SFX.blip();}
 function ranksKey(id){
-  if(id==='U'||id==='D')rkView(RK.view==='today'?'all':'today');
+  if(id==='TAB')rkView(RK.view==='today'?'all':'today');
+  else if(id==='U'||id==='D'){if(RK.view==='all')RK.sc=(RK.sc|0)+(id==='U'?-1:1);}
   else if((id==='L'||id==='R')&&RK.view==='all'){const i=RB.findIndex(b=>b.id===RK.mode);rkPick(RB[mod(i+(id==='L'?-1:1),RB.length)].id);}
   else if(id==='OK')rkName();
   else if(id==='RESTART'){if(RK.view==='today')loadToday(true);else loadBoard(RK.mode,true);toast={text:'Refreshing',t:0};}
@@ -2409,8 +2421,8 @@ function drawRanks(){
   screenHead('RANKINGS',today?'Today’s best times in every race, from everyone who played today. A fresh table every midnight.':'Everyone who plays, on any device: each name’s best time in every race. Your new PBs post on their own.');
   // your name
   const nw=420,nx=W-60-nw,ny=62;rr(nx,ny,nw,44,8);ctx.fillStyle='rgba(16,16,20,0.78)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=1;ctx.stroke();
-  text(save.name?'YOU: '+save.name.toUpperCase():'SET YOUR NAME TO POST',nx+16,ny+31,23,save.name?'#fff':'#ffd84a','left',800,true,280);
-  text(save.name?TX('Change · Enter','Tap to change'):TX('Enter','Tap'),nx+nw-16,ny+29,17,'#a9a9b2','right',700);
+  text('YOU: '+showName(postName()),nx+16,ny+31,23,save.name?'#fff':'#ffd84a','left',800,true,save.name?280:246);
+  text(save.name?TX('Change · Enter','Tap to change'):TX('Add name · Enter','Tap: add name'),nx+nw-16,ny+29,17,'#a9a9b2','right',700);
   hits.push({x:nx,y:ny,w:nw,h:44,fn:rkName});
   [['all','ALL TIME'],['today','TODAY']].forEach(([v,l],i)=>{const w=204,x=W-60-2*w-8+i*(w+8),y=114,h=40,on=RK.view===v;
     rr(x,y,w,h,8);ctx.fillStyle=on?'#ffffff':'rgba(16,16,20,0.78)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.22)';ctx.lineWidth=1;ctx.stroke();
@@ -2428,31 +2440,42 @@ function drawRanks(){
   if(!B.rows){if(B.state==='err')msg(B.err,TX('R to try again','Tap the race again to retry'),'#ff8a7a');else msg('Loading…');}
   else if(!B.rows.length)msg('No times yet.','Finish '+(mode==='dmr'?'a Full DMR':mode==='quick'?'a Quick DMR':'an individual '+b.nm)+' to be first on the board.');
   else{
-    const me=save.name?save.name.toLowerCase():null,mi=me?B.rows.findIndex(r=>r.name.toLowerCase()===me):-1;
     const mdef=solo?modeDef(b.key):mode==='quick'?modeDef('quick'):null;
-    let list=B.rows.slice(0,10).map((r,i)=>[i,r]);
-    if(mi>=10){list=list.slice(0,9);list.push([mi,B.rows[mi]]);}
-    list.forEach(([i,r],j)=>{const y=ty+40+j*rh,mine=i===mi,yy=y+24;
-      if(mine){ctx.fillStyle='rgba(216,16,26,0.34)';ctx.fillRect(tx+6,y+1,tw-12,rh-2);}else if(j%2===0){ctx.fillStyle='rgba(255,255,255,0.035)';ctx.fillRect(tx+6,y+1,tw-12,rh-2);}
-      if(mi>=10&&j===9){ctx.fillStyle='rgba(255,255,255,0.3)';ctx.fillRect(tx+20,y,tw-40,1);}
+    boardList(B,tx+6,ty+40,tw-12,10,rh,(i,r,y,mine)=>{const yy=y+24;
+      if(mine){ctx.fillStyle='rgba(216,16,26,0.34)';ctx.fillRect(tx+6,y+1,tw-12,rh-2);}else if(i%2===0){ctx.fillStyle='rgba(255,255,255,0.035)';ctx.fillRect(tx+6,y+1,tw-12,rh-2);}
       text('#'+(i+1),cR,yy,22,i===0?'#ffd84a':'#fff','left',800,true);
-      text(r.name.toUpperCase(),cN,yy,22,'#fff','left',800,true,cT-cN-130);
+      text(showName(r.name),cN,yy,22,ANON_RE.test(r.name)?'#c9c9d2':'#fff','left',800,true,cT-cN-130);
       text(fmt(r.time),cT,yy,22,'#ffd84a','right',800,true);
       if(mode==='dmr'){const S=bestStandard(r.time);text(S?STSHORT[STANDARDS.indexOf(S)]:'—',cS,yy,18,S?S.col:'#a9a9b2','left',800,false,cL-cS-20);}
       else{const T=tierOf(mdef,r.time);text(T[0],cS,yy,18,T[1],'left',800);}
       const who=solo?soloWho(r.lineup):lineupTxt(r.lineup);
       text(who,cL,yy,17,'#e4e4ea','left',700,false,cW-cL-110);
-      text(ago(r.at),cW,yy,17,'#a9a9b2','right',700);
+      text(ago(r.at),cW-12,yy,17,'#a9a9b2','right',700);
     });
-    text(`${B.rows.length} ${B.rows.length===1?'name':'names'} on the ${b.nm} board`+(B.state==='err'?' · offline, showing the last list':''),W-60,H-30,17,'#a9a9b2','right',700);
+    const n=B.rows.length,a=Math.floor(RK.sc)+1;
+    text((n>10?`${a}–${Math.min(n,a+9)} of `:'')+`${n} ${n===1?'name':'names'} on the ${b.nm} board`+(B.state==='err'?' · offline, showing the last list':''),W-60,H-30,17,'#a9a9b2','right',700);
   }
   menuItem(0,60,H-70,150,50,'BACK','',null,false);hits.push({x:60,y:H-70,w:150,h:50,fn:()=>ranksKey('ESC')});
-  text(TX('← → switch race · ↑ ↓ all time / today · Enter your name · R refresh · Esc back','Tap a race to see its board · tap it again to refresh'),230,H-30,17,'#a9a9b2','left',700);
+  text(TX('← → race · ↑ ↓ or wheel scroll · T today · Enter name · R refresh · Esc back','Drag the list to see everyone · tap a race to switch'),230,H-30,17,'#a9a9b2','left',700);
+}
+// a whole board in a window of vis rows: wheel, drag or ↑ ↓ to scroll; your own row stays pinned in view
+function boardList(B,x,y,w,vis,rh,drawRow){
+  const n=B.rows.length,mi=B.rows.findIndex(r=>isMe(r.name)),max=Math.max(0,n-vis);
+  if(RK.scFor!==RK.mode){RK.sc=mi>=vis?clamp(mi-Math.floor(vis/2),0,max):0;RK.scFor=RK.mode;}
+  RK.sc=clamp(RK.sc,0,max);RK.box={x,y,w,h:vis*rh,rh,vis};
+  const sc=RK.sc,i0=Math.floor(sc);
+  ctx.save();ctx.beginPath();ctx.rect(x-6,y,w+12,vis*rh);ctx.clip();
+  for(let i=i0;i<Math.min(n,i0+vis+1);i++)drawRow(i,B.rows[i],y+(i-sc)*rh,i===mi);
+  ctx.restore();
+  if(mi>=0&&(mi<sc-0.05||mi>sc+vis-1+0.05)){const top=mi<sc,py=top?y:y+(vis-1)*rh;
+    ctx.fillStyle='rgba(16,12,14,0.97)';ctx.fillRect(x,py,w,rh);drawRow(mi,B.rows[mi],py,true);ctx.fillStyle='rgba(255,255,255,0.35)';ctx.fillRect(x+14,top?py+rh-1:py,w-28,1);}
+  if(n>vis){const H2=vis*rh,th=Math.max(26,H2*vis/n),yy=y+(H2-th)*(sc/max);
+    rr(x+w-8,y+2,5,H2-4,2.5);ctx.fillStyle='rgba(255,255,255,0.08)';ctx.fill();rr(x+w-8,yy+2,5,th-4,2.5);ctx.fillStyle='rgba(255,255,255,0.5)';ctx.fill();}
 }
 // one row per race: today's top three, how many ran it, and your best today
 function todayCells(){
-  const T=RK.today,me=save.name?save.name.toLowerCase():null;
-  return RB.map(b=>{const rows=T.rows&&T.rows[b.id]||[],mi=me?rows.findIndex(r=>r.name.toLowerCase()===me):-1;return {b,rows,mi,mine:mi>=0?rows[mi]:null};});
+  const T=RK.today;
+  return RB.map(b=>{const rows=T.rows&&T.rows[b.id]||[],mi=rows.findIndex(r=>isMe(r.name));return {b,rows,mi,mine:mi>=0?rows[mi]:null};});
 }
 function todayMsg(T,cx,cy,sz){
   if(T.state==='err'&&!T.rows){text(T.err,cx,cy,sz,'#ff8a7a','center',800,true);text(TX('R to try again','Tap TODAY to try again'),cx,cy+sz*1.3,sz*0.72,'#a9a9b2','center',700);return true;}
@@ -2471,13 +2494,13 @@ function drawToday(){
       if(!c.rows.length)text('—  nobody yet today',P[0],yy,18,'rgba(255,255,255,0.4)','left',700);
       c.rows.slice(0,3).forEach((r,i)=>{any=true;const x=P[i],mine=c.mi===i;
         if(mine){ctx.fillStyle='rgba(216,16,26,0.34)';rr(x-8,y+5,pw+16,rh-10,6);ctx.fill();}
-        text(r.name.toUpperCase(),x,yy,20,mine?'#fff':'#e4e4ea','left',800,true,pw-96);text(fmt(r.time),x+pw,yy,21,i===0?'#ffd84a':'#fff','right',800,true);});
+        text(showName(r.name),x,yy,20,mine?'#fff':'#e4e4ea','left',800,true,pw-96);text(fmt(r.time),x+pw,yy,21,i===0?'#ffd84a':'#fff','right',800,true);});
       if(c.rows.length)text(String(c.rows.length),cN,yy,21,'#e4e4ea','right',800,true);
       text(c.mine?'#'+(c.mi+1)+'  '+fmt(c.mine.time):'—',cY,yy,20,c.mine?'#ffd84a':'rgba(255,255,255,0.4)','right',800,true);});
     text(new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+(any?'':' · no times yet today: be the first')+(T.state==='err'?' · offline, showing the last table':''),W-60,H-30,17,'#a9a9b2','right',700);
   }
   menuItem(0,60,H-70,150,50,'BACK','',null,false);hits.push({x:60,y:H-70,w:150,h:50,fn:()=>ranksKey('ESC')});
-  text(TX('↑ ↓ all time / today · Enter your name · R refresh · Esc back','Tap ALL TIME for each race’s full board'),230,H-30,17,'#a9a9b2','left',700);
+  text(TX('T all time / today · Enter your name · R refresh · Esc back','Tap ALL TIME for each race’s full board'),230,H-30,17,'#a9a9b2','left',700);
 }
 // phones: today's best in every race, big
 function drawTodayPhone(){
@@ -2486,7 +2509,7 @@ function drawTodayPhone(){
   todayCells().forEach((c,j)=>{const y=ty+12+j*rh,yy=y+36,r=c.rows[0],mine=c.mi===0;
     if(mine){ctx.fillStyle='rgba(216,16,26,0.36)';ctx.fillRect(tx+6,y+2,tw-12,rh-4);}else if(j%2===0){ctx.fillStyle='rgba(255,255,255,0.04)';ctx.fillRect(tx+6,y+2,tw-12,rh-4);}
     text(c.b.label,tx+22,yy,28,'#ffd84a','left',800,true,200);
-    if(r){text(r.name.toUpperCase(),tx+250,yy,32,'#fff','left',800,true,420);text(fmt(r.time),tx+850,yy,32,'#ffd84a','right',800,true);
+    if(r){text(showName(r.name),tx+250,yy,32,'#fff','left',800,true,420);text(fmt(r.time),tx+850,yy,32,'#ffd84a','right',800,true);
       text(c.mine?'you #'+(c.mi+1):c.rows.length+' ran',tx+tw-20,yy,24,c.mine?'#fff':'#a9a9b2','right',700);}
     else text('nobody yet today',tx+250,yy,26,'rgba(255,255,255,0.4)','left',700);});
 }
@@ -2494,7 +2517,7 @@ function drawTodayPhone(){
 function drawRanksPhone(){
   const b=boardOf(RK.mode)||RB[0],mode=b.id,B=RK[mode],solo=mode.startsWith('solo'),today=RK.view==='today';
   dtext('RANKINGS',24,76,50,'#fff','left',460);
-  bigBtn(W-494,14,470,80,save.name?'YOU: '+save.name.toUpperCase():'SET YOUR NAME','',!save.name,rkName);
+  bigBtn(W-494,14,470,80,save.name?'YOU: '+save.name.toUpperCase():showName(postName()),save.name?'':'tap to add your name',false,rkName);
   bigBtn(730,108,256,92,'ALL TIME','',false,()=>rkView('all'),!today);bigBtn(1000,108,256,92,'TODAY','',false,()=>rkView('today'),today);
   if(today){
     text('TODAY’S BEST',24,170,46,'#fff','left',800,true,420);text(new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}),700,168,26,'#a9a9b2','right',700);
@@ -2510,18 +2533,17 @@ function drawRanksPhone(){
   if(!B.rows){if(B.state==='err')msg(B.err,'Tap the race name to try again','#ff8a7a');else msg('Loading…');}
   else if(!B.rows.length)msg('No times yet.','Finish '+(mode==='dmr'?'a Full DMR':mode==='quick'?'a Quick DMR':'an individual '+b.nm)+' to be first.');
   else{
-    const me=save.name?save.name.toLowerCase():null,mi=me?B.rows.findIndex(r=>r.name.toLowerCase()===me):-1,mdef=solo?modeDef(b.key):mode==='quick'?modeDef('quick'):null;
-    let list=B.rows.slice(0,8).map((r,i)=>[i,r]);if(mi>=8){list=list.slice(0,7);list.push([mi,B.rows[mi]]);}
-    list.forEach(([i,r],j)=>{const y=ty+12+j*rh,yy=y+36,mine=i===mi;
-      if(mine){ctx.fillStyle='rgba(216,16,26,0.36)';ctx.fillRect(tx+6,y+2,tw-12,rh-4);}else if(j%2===0){ctx.fillStyle='rgba(255,255,255,0.04)';ctx.fillRect(tx+6,y+2,tw-12,rh-4);}
+    const mdef=solo?modeDef(b.key):mode==='quick'?modeDef('quick'):null;
+    boardList(B,tx+6,ty+12,tw-12,8,rh,(i,r,y,mine)=>{const yy=y+36;
+      if(mine){ctx.fillStyle='rgba(216,16,26,0.36)';ctx.fillRect(tx+6,y+2,tw-12,rh-4);}else if(i%2===0){ctx.fillStyle='rgba(255,255,255,0.04)';ctx.fillRect(tx+6,y+2,tw-12,rh-4);}
       text('#'+(i+1),tx+22,yy,32,i===0?'#ffd84a':'#fff','left',800,true);
-      text(r.name.toUpperCase(),tx+120,yy,32,'#fff','left',800,true,540);
+      text(showName(r.name),tx+120,yy,32,ANON_RE.test(r.name)?'#c9c9d2':'#fff','left',800,true,540);
       text(fmt(r.time),tx+850,yy,32,'#ffd84a','right',800,true);
       let lv;if(mode==='dmr'){const S=bestStandard(r.time);lv=[S?STSHORT[STANDARDS.indexOf(S)]:'—',S?S.col:'#a9a9b2'];}else{const T=tierOf(mdef,r.time);lv=[T[0],T[1]];}
-      text(lv[0],tx+890,yy,26,lv[1],'left',800,false,tw-890-20);});
+      text(lv[0],tx+890,yy,26,lv[1],'left',800,false,tw-890-30);});
   }
   bigBtn(24,626,260,86,'BACK','',false,()=>ranksKey('ESC'));
-  text((B.rows?`${B.rows.length} ${B.rows.length===1?'name':'names'}`+(B.state==='err'?' · offline':'')+' · ':'')+'your PBs post on their own',W-28,680,24,'#a9a9b2','right',700);
+  text(B.rows&&B.rows.length>8?`${B.rows.length} names · drag the list to see everyone`:(B.rows?`${B.rows.length} ${B.rows.length===1?'name':'names'} · `:'')+'your PBs post on their own',W-28,680,24,'#a9a9b2','right',700);
 }
 // the card on the results screen
 function drawRankCard(Rz,x,y,w,h){
@@ -2533,11 +2555,11 @@ function drawRankCard(Rz,x,y,w,h){
   else if(K.state==='posting')l1='Posting your time…';
   else if(K.state==='err'){l1=K.err;c1='#ff8a7a';}
   else{const best=K.mine&&K.bestT!=null&&Math.abs(K.bestT-Rz.time)<0.006;big=K.mine?'#'+K.mine:'';
-    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT)} · this run would be #${K.would}`;l2='as '+save.name.toUpperCase();}
+    l1=best||!K.mine?`of ${K.total} on the ${bn} board`:`your best ${fmt(K.bestT)} · this run would be #${K.would}`;l2='as '+showName(postName());}
   let lx=x+18;if(big){text(big,lx,y+h-14,50,'#ffd84a','left',800,true);font(50,800,true);lx+=ctx.measureText(big).width+16;}
   const mw=bx-lx-14;text(l1,lx,y+(l2?56:62),20,c1,'left',800,false,mw);if(l2)text(l2,lx,y+80,17,'#a9a9b2','left',700,false,mw);
   rr(bx,by,bw,bh,8);ctx.fillStyle='rgba(28,28,34,0.95)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.22)';ctx.lineWidth=1;ctx.stroke();
-  text(save.name?'RANKINGS':'POST MY TIME',bx+16,by+32,23,'#fff','left',800,true);text(TX('↑','›'),bx+bw-16,by+32,22,'#ff4b52','right',800,true);
+  text('RANKINGS',bx+16,by+32,23,'#fff','left',800,true);text(TX('↑','›'),bx+bw-16,by+32,22,'#ff4b52','right',800,true);
   hits.push({x:bx,y:by,w:bw,h:bh,fn:rankBtn});
 }
 // name dialog: a real text box so phones get their keyboard
@@ -2552,14 +2574,14 @@ document.getElementById('nmf').addEventListener('submit',e=>{e.preventDefault();
 document.getElementById('nmx').addEventListener('click',closeName);
 nmi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeName();}});
 nmi.addEventListener('keyup',e=>e.stopPropagation());
-if(save.name)setTimeout(()=>{syncPBs();},1500);
+setTimeout(()=>{syncPBs();},1500);
 
 /* ---------------- input ---------------- */
 function keyId(e){const k=e.key;
   if(k==='ArrowLeft'||k==='a'||k==='A')return 'L';if(k==='ArrowRight'||k==='d'||k==='D')return 'R';
   if(k==='ArrowUp'||k==='w'||k==='W')return 'U';if(k==='ArrowDown'||k==='s'||k==='S')return 'D';
   if(k==='Enter'||k===' ')return 'OK';if(k==='Escape'||k==='p'||k==='P')return 'ESC';
-  if(k==='r'||k==='R')return 'RESTART';if(k==='m'||k==='M')return 'MUTE';if(k==='n'||k==='N')return 'MUSIC';if(k==='q'||k==='Q')return 'QUIT';if(k==='c'||k==='C')return 'CAM';return null;}
+  if(k==='r'||k==='R')return 'RESTART';if(k==='m'||k==='M')return 'MUTE';if(k==='n'||k==='N')return 'MUSIC';if(k==='q'||k==='Q')return 'QUIT';if(k==='c'||k==='C')return 'CAM';if(k==='Tab'||k==='t'||k==='T')return 'TAB';return null;}
 function onDown(id,ts){
   if(id==='MUTE'){AU.muted=!AU.muted;musicApply();toast={text:AU.muted?'Sound off':'Sound on',t:0};return;}
   if(id==='MUSIC'){if(save.music.mode==='off'){save.music.mode=MUS.file&&save.music.lastMode==='file'?'file':'synth';}else{save.music.lastMode=save.music.mode;save.music.mode='off';}persist();musicApply();toast={text:save.music.mode==='off'?'Music off':'Music on',t:0};return;}
@@ -2592,7 +2614,7 @@ function onUp(id,ts){
 }
 function pause(){paused=true;held.L=held.R=false;}
 function unpause(){paused=false;if(race&&(race.phase==='marks'||race.phase==='set'))resetStart();}
-window.addEventListener('keydown',e=>{if(!nm.hidden)return;const id=keyId(e);if(!id)return;e.preventDefault();auInit();if(e.repeat)return;onDown(id,e.timeStamp);});
+window.addEventListener('keydown',e=>{if(!nm.hidden)return;const id=keyId(e);if(!id)return;e.preventDefault();auInit();if(e.repeat&&!(scene==='ranks'&&(id==='U'||id==='D')))return;onDown(id,e.timeStamp);});
 window.addEventListener('keyup',e=>{if(!nm.hidden)return;const id=keyId(e);if(!id)return;e.preventDefault();onUp(id,e.timeStamp);});
 window.addEventListener('blur',()=>{held.L=held.R=false;if(scene==='race'&&race&&race.phase==='run')pause();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&scene==='race'&&race&&race.phase==='run')pause();});
@@ -2611,8 +2633,11 @@ window.addEventListener('pointerdown',e=>{
     if(!touch)return;
     e.preventDefault();stepDown(e,p);return;
   }
+  // the rankings list: press and drag to scroll it
+  if(scene==='ranks'&&RK.view==='all'&&RK.box){const b=RK.box;if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){RK.drag={id:e.pointerId,y0:p.y,sc0:RK.sc};return;}}
   const h=inHit(hits,p);if(h)h.fn();
 });
+window.addEventListener('wheel',e=>{if(scene!=='ranks'||RK.view!=='all'||!nm.hidden)return;e.preventDefault();RK.sc+=e.deltaY/(e.deltaMode===1?3:e.deltaMode===2?0.1:40);},{passive:false});
 // a thumb on the left or right half is a step; flicking it up is the baton pass
 function stepDown(e,p){
   const z=p.x<W/2?'L':'R',R=race,a=ctrlAth(),tp={x:e.clientX,y:e.clientY,t:e.timeStamp,z,up:false,wait:null};
@@ -2626,6 +2651,7 @@ function stepDown(e,p){
   onDown(z,e.timeStamp);
 }
 window.addEventListener('pointermove',e=>{
+  if(RK.drag&&RK.drag.id===e.pointerId){RK.sc=RK.drag.sc0-(toLogical(e).y-RK.drag.y0)/RK.box.rh;return;}
   const tp=touchMap[e.pointerId];
   if(tp){
     if(!tp.up&&scene==='race'&&!paused){const dx=e.clientX-tp.x,dy=e.clientY-tp.y;
@@ -2635,7 +2661,7 @@ window.addEventListener('pointermove',e=>{
   if(scene==='race'||e.pointerType==='touch')return;
   const p=toLogical(e);let over=false;for(const h of hits)if(h.hover&&p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h){h.hover();over=true;}cv.style.cursor=over?'pointer':'default';
 });
-const endTouch=e=>{const tp=touchMap[e.pointerId];if(tp){delete touchMap[e.pointerId];onUp(tp.z,e.timeStamp);}};
+const endTouch=e=>{if(RK.drag&&RK.drag.id===e.pointerId)RK.drag=null;const tp=touchMap[e.pointerId];if(tp){delete touchMap[e.pointerId];onUp(tp.z,e.timeStamp);}};
 // iPhones only let sound start when a finger lifts
 window.addEventListener('pointerup',e=>{endTouch(e);if(nm.hidden)auInit();});
 window.addEventListener('pointercancel',endTouch);
