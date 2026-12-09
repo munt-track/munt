@@ -216,7 +216,7 @@ function legLabel(L){return Math.abs(L.dist-MILE)<0.5?'MILE':Math.abs(L.dist-MIL
 const SKEY='munt-dmr-v1';
 let save={pb:{},legBest:{},lineup:DEFAULT_LINEUP.slice(),music:{mode:'synth',vol:3},name:'',posted:{}};
 const cleanName=v=>String(v||'').replace(/[^A-Za-z0-9 ._'-]/g,'').replace(/^[^A-Za-z0-9]+/,'').replace(/\s+/g,' ').trim().slice(0,16);
-try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&s.pb)save={pb:s.pb||{},legBest:s.legBest||{},lineup:Array.isArray(s.lineup)&&s.lineup.length===4&&s.lineup.every(id=>ROSTER.some(a=>a.id===id))&&new Set(s.lineup).size===4?s.lineup:DEFAULT_LINEUP.slice(),music:s.music&&['synth','file','off'].includes(s.music.mode)&&s.music.vol>=0&&s.music.vol<=3?s.music:{mode:'synth',vol:3},name:typeof s.name==='string'?cleanName(s.name):'',posted:s.posted&&typeof s.posted==='object'?s.posted:{},solo:s.solo,me:s.me,anon:s.anon,day:s.day&&typeof s.day==='object'&&s.day.best?s.day:null};}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(SKEY));if(s&&s.pb)save={pb:s.pb||{},legBest:s.legBest||{},lineup:Array.isArray(s.lineup)&&s.lineup.length===4&&s.lineup.every(id=>ROSTER.some(a=>a.id===id))&&new Set(s.lineup).size===4?s.lineup:DEFAULT_LINEUP.slice(),music:s.music&&['synth','file','off'].includes(s.music.mode)&&s.music.vol>=0&&s.music.vol<=3?s.music:{mode:'synth',vol:3},name:typeof s.name==='string'?cleanName(s.name):'',posted:s.posted&&typeof s.posted==='object'?s.posted:{},fix:s.fix&&typeof s.fix==='object'?s.fix:null,solo:s.solo,me:s.me,anon:s.anon,day:s.day&&typeof s.day==='object'&&s.day.best?s.day:null};}catch(e){}
 function setTeam(){RUN=save.lineup.map(mkRunner);}
 setTeam();
 function persist(){try{localStorage.setItem(SKEY,JSON.stringify(save));}catch(e){}}
@@ -227,19 +227,23 @@ const postName=()=>save.name||'Mystery #'+save.anon;
 const isMe=n=>{n=String(n||'').toLowerCase();return n===postName().toLowerCase()||n==='mystery #'+save.anon;};
 const showName=n=>{const m=ANON_RE.exec(n);return m?'MYSTERY MUNTER #'+m[1]:String(n).toUpperCase();};
 // the scores table keeps hundredths, so a post carries its exact time as |t<ms>; a named post also carries
-// this device's number (|a1234), so the boards can drop the Mystery row it replaces
-const withMeta=(l,t)=>String(l||'').slice(0,64)+'|t'+Math.round(t*1000)+(save.name?'|a'+save.anon:'');
+// this device's number (|a1234), so the boards can drop the Mystery row it replaces. A PB sent again with its
+// exact time carries |r<seconds>: when it was first posted
+const withMeta=(l,t,from)=>{const tail=(from?'|r'+from:'')+'|t'+Math.round(t*1000)+(save.name?'|a'+save.anon:'');return String(l||'').slice(0,Math.min(64,80-tail.length))+tail;};
 const dbTime=t=>Math.round(t*100)/100;
-function tagTail(l){let s=String(l||''),a=null,ms=null,m;
-  while((m=/\|([at])(\d+)$/.exec(s))){if(m[1]==='a'&&a==null&&m[2].length===4)a=m[2];else if(m[1]==='t'&&ms==null)ms=+m[2];else break;s=s.slice(0,m.index);}
-  return {base:s||null,a,ms};}
+function tagTail(l){let s=String(l||''),a=null,ms=null,r=null,m;
+  while((m=/\|([atr])(\d+)$/.exec(s))){if(m[1]==='a'&&a==null&&m[2].length===4)a=m[2];else if(m[1]==='t'&&ms==null)ms=+m[2];else if(m[1]==='r'&&r==null&&ms!=null)r=+m[2];else break;s=s.slice(0,m.index);}
+  return {base:s||null,a,ms,r};}
 function boardRows(rows){
   const T=(rows||[]).map(r=>[r,tagTail(r.lineup)]),claimed=new Set();
   for(const [r,t] of T)if(t.a&&!ANON_RE.test(r.name))claimed.add(t.a);
-  return T.filter(([r])=>{const m=ANON_RE.exec(r.name);return !(m&&claimed.has(m[1]));}).map(([r,t])=>{
-    const prec=t.ms!=null&&Math.abs(t.ms/1000-r.time)<0.0051;
-    return Object.assign({},r,{lineup:t.base,time:prec?t.ms/1000:+r.time,prec});
-  }).sort((x,y)=>x.time-y.time||Date.parse(x.created_at)-Date.parse(y.created_at));
+  const out=T.filter(([r])=>{const m=ANON_RE.exec(r.name);return !(m&&claimed.has(m[1]));}).map(([r,t])=>{
+    const prec=t.ms!=null&&Math.abs(t.ms/1000-r.time)<0.0051,re=prec&&t.r!=null&&t.r*1000<Date.parse(r.created_at);
+    return Object.assign({},r,{lineup:t.base,time:prec?t.ms/1000:+r.time,prec,re,db:+r.time,created_at:re?new Date(t.r*1000).toISOString():r.created_at});
+  });
+  // a PB sent again with its exact time takes the place of the hundredths row it came from, and keeps that row's date
+  const key=x=>(x.mode||'')+'|'+String(x.name).toLowerCase()+'|'+x.db.toFixed(2),exact=new Set(out.filter(x=>x.re).map(key));
+  return out.filter(x=>x.prec||!exact.has(key(x))).sort((x,y)=>x.time-y.time||Date.parse(x.created_at)-Date.parse(y.created_at));
 }
 // a board time: thousandths when the post carried them, else the hundredths it was stored with
 const fmtB=r=>fmt(r.time,3);
@@ -2383,8 +2387,8 @@ function loadToday(force){
   const T=RK.today,k=dayKey();if(!force&&T.rows&&T.day===k&&performance.now()-T.t<20000)return Promise.resolve(T);
   if(T.p)return T.p;if(!T.rows||T.day!==k){T.rows=null;T.state='loading';}
   T.p=sb(`?select=name,mode,time,lineup,created_at&created_at=gte.${encodeURIComponent(dayStart().toISOString())}&order=time.asc,created_at.asc&limit=2000`).then(rows=>{
-    const by={},seen=new Set();RB.forEach(b=>by[b.id]=[]);
-    for(const r of boardRows(rows)){if(!by[r.mode])continue;const id=r.mode+'|'+String(r.name).toLowerCase();if(seen.has(id))continue;seen.add(id);
+    const by={},seen=new Set(),d0=dayStart().getTime();RB.forEach(b=>by[b.id]=[]);
+    for(const r of boardRows(rows)){if(!by[r.mode]||Date.parse(r.created_at)<d0)continue;   // a PB sent again today but first run beforeconst id=r.mode+'|'+String(r.name).toLowerCase();if(seen.has(id))continue;seen.add(id);
       by[r.mode].push({name:String(r.name),time:+r.time,prec:r.prec,lineup:r.lineup,at:Date.parse(r.created_at)});}
     T.rows=by;T.day=k;T.state='ok';T.t=performance.now();return T;
   }).catch(e=>{T.state='err';T.err=rkErr(e);return T;}).finally(()=>{T.p=null;});
@@ -2408,10 +2412,28 @@ function postPB(id){
   if(RK.busy[b.id])return RK.busy[b.id];
   const t=pb.time;
   return RK.busy[b.id]=sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode:b.id,time:dbTime(t),lineup:withMeta(pb.lineup,t)})})
-    .then(()=>{if(save.posted.name!==name)save.posted={name};save.posted[b.id]=t;persist();RK[b.id].t=0;return true;})
+    .then(()=>{if(save.posted.name!==name)save.posted={name};save.posted[b.id]=t;fixed(b.id,t);RK[b.id].t=0;return true;})
     .finally(()=>{RK.busy[b.id]=null;});
 }
 const syncPBs=()=>Promise.all(RB.map(b=>postPB(b.id).catch(()=>false)));
+function fixed(id,t){const name=postName();if(!save.fix||save.fix.name!==name)save.fix={name};save.fix[id]=t;persist();}
+// PBs posted before the boards kept thousandths went up to the hundredth. Each one is sent again, once, with the
+// exact time this device saved, if the board still shows it as that name's best
+function exactPBs(){
+  const name=postName(),P=save.posted,F=save.fix&&save.fix.name===name?save.fix:{};if(P.name!==name)return Promise.resolve(0);
+  const todo=RB.filter(b=>{const pb=save.pb[b.key];return pb&&P[b.id]!=null&&Math.abs(pb.time-P[b.id])<0.0005&&F[b.id]!==P[b.id]&&pb.time>=b.min&&pb.time<=b.max;});
+  if(!todo.length)return Promise.resolve(0);
+  return sb(`?select=mode,time,lineup,created_at&name=eq.${encodeURIComponent(name)}&limit=500`).then(rows=>Promise.all(todo.map(b=>{
+    const pb=save.pb[b.key],t=pb.time,db=dbTime(t),done=()=>{fixed(b.id,P[b.id]);return 0;};
+    const mine=(rows||[]).filter(r=>r.mode===b.id).map(r=>Object.assign({},r,{tt:tagTail(r.lineup)}));
+    if(mine.some(r=>r.tt.ms!=null&&Math.abs(r.tt.ms/1000-t)<0.0006))return done();              // already exact
+    const old=mine.filter(r=>r.tt.ms==null&&Math.abs(+r.time-db)<0.001);
+    if(!old.length||mine.some(r=>+r.time<db-0.001))return done();                                // not on the board as this name's best
+    const from=Math.floor(Math.min(...old.map(r=>Date.parse(r.created_at)))/1000);
+    return sb('',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,mode:b.id,time:db,lineup:withMeta(pb.lineup,t,from)})})
+      .then(()=>{RK[b.id].t=0;RK.today.t=0;done();return 1;},()=>0);                                // a failed send tries again next time
+  }))).then(a=>a.reduce((x,y)=>x+y,0)).catch(()=>0);
+}
 const wouldRank=(B,t,name)=>{const n=name&&name.toLowerCase();return 1+B.rows.filter(r=>r.time<t-0.0004&&r.name.toLowerCase()!==n).length;};
 function rankResults(Rz){
   const b=Rz&&boardOf(Rz.key);
@@ -2600,7 +2622,7 @@ document.getElementById('nmf').addEventListener('submit',e=>{e.preventDefault();
 document.getElementById('nmx').addEventListener('click',closeName);
 nmi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();closeName();}});
 nmi.addEventListener('keyup',e=>e.stopPropagation());
-setTimeout(()=>{syncPBs();},1500);
+setTimeout(()=>{syncPBs().then(exactPBs);},1500);
 
 /* ---------------- input ---------------- */
 function keyId(e){const k=e.key;
@@ -2714,7 +2736,7 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__munt={STEAM,DBG,updateRace,rivTime,parseTag,lookCode,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,loadToday,postDaily,rkView,openRanks,ranksKey,dayKey,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
+window.__munt={STEAM,DBG,updateRace,rivTime,parseTag,lookCode,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,loadToday,postDaily,exactPBs,boardRows,rkView,openRanks,ranksKey,dayKey,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
 }
 </script>
 </body>
