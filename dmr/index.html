@@ -160,6 +160,7 @@ const cad=(r,v)=>r.f0+r.k*Math.max(0,v);
 // your tap tempo IS your pace: bth taps a second holds race pace, slower taps cruise, faster taps sprint
 const BEAT0=2.0,GAM=2.2;
 const beat=(r,v)=>BEAT0+(r.bth-BEAT0)*Math.pow(Math.max(0,v)/r.vr,GAM);
+const legRate=(r,v)=>v>0.15?beat(r,v):0;   // strides per real second: the tempo you would tap at this speed
 const vOfBeat=(r,f)=>r.vr*Math.pow(Math.max(0,f-BEAT0)/(r.bth-BEAT0),1/GAM);
 
 // race clock runs PACE x real time once you are away; exchanges and the finish drop into slow motion
@@ -721,7 +722,7 @@ function startStep(k,t){
   if(t<0.1){falseStart('Reaction '+t.toFixed(3)+' s: faster than 0.100 counts as a false start');return;}
   R.started=true;R.stats.react=t;
   a.v=(R.loaded?1.9:1.3)+(t<0.2?0.3:t<0.3?0.15:0);
-  a.lastKey=k;a.tLast=t;a.tLastR=race.rt;a.steps=1;a.G=0.75;a.off=k==='L'?1:0;a.lastDt=0;
+  a.lastKey=k;a.tLast=t;a.tLastR=race.rt;a.steps=1;a.G=0.75;a.off=k==='L'?1:0;a.lastDt=0;a.gA=a.G;a.gAt=race.rt;
   addMsg('REACTION '+t.toFixed(3),t<0.2?'#7dff9a':t<0.3?'#ffffff':'#ffb46b');
   SFX.step(k);
 }
@@ -733,6 +734,11 @@ function fall(a){
   const R=race;a.v*=0.5;a.fallT=1.0;a.lock=0.9;a.B=0.75;a.tLastR=R.rt+0.9;a.lastKey=null;a.lastDt=0;
   R.stats.falls++;R.streak=0;addMsg('FELL! Lost balance','#ff4f4f');SFX.thud();R.shake=1;a.q='FELL';a.qT=1;
 }
+// this tap is a foot strike for that side: aim the stride so that foot lands now (a little behind: legs wait; ahead: they hurry)
+function footLock(a,k,t){
+  const ph=mod((a.G+a.off)/2,1),want=k==='L'?0:0.5;let d=2*(mod(want-ph+0.5,1)-0.5);if(d<-0.6)d+=2;
+  a.gA=a.G+d;a.gAt=t;
+}
 function press(k,t){
   // t = real time of the tap. Tempo is speed: tap faster to run faster, on the beat to hold it.
   const R=race,a=ctrlAth();
@@ -741,6 +747,7 @@ function press(k,t){
   if(a.lastKey===null){a.lastKey=k;a.tLastR=t;a.lastDt=0;SFX.step(k);return;}
   if(k===a.lastKey){stumble(a,'WRONG FOOT!');return;}
   const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T,drive=a.v<0.85*r.vr&&a.s-a.L.start<40;
+  footLock(a,k,t);
   a.lastKey=k;a.steps++;a.tLastR=t;a.tLast=R.t;R.stats.steps++;a.qR=q;
   if(q<QZ.stumble&&a.v>3&&!drive){stumble(a,'TOO FAST!');return;}
   let Q,push;
@@ -779,7 +786,7 @@ function passBaton(ts,tAt){
   else{q='TIGHT';rc.v=lerp(rc.v,inc.v,0.15)*0.95;}
   R.passT.push(t);R.passQ.push(q);
   inc.state='cool';inc.baton=false;inc.coolT=0;inc.reachFwd=true;
-  rc.state='ctrl';rc.baton=true;rc.tLast=t;rc.tLastR=R.rt;rc.lastDt=0;rc.steps=Math.floor(rc.G);rc.lastKey=null;rc.reach=0;rc.econ=1;rc.econS=1;rc.draft=false;
+  rc.state='ctrl';rc.baton=true;rc.gA=null;rc.tLast=t;rc.tLastR=R.rt;rc.lastDt=0;rc.steps=Math.floor(rc.G);rc.lastKey=null;rc.reach=0;rc.econ=1;rc.econS=1;rc.draft=false;
   R.cur++;R.streak=0;
   addMsg(q+' PASS → '+rc.r.name,q==='PERFECT'?'#7dff9a':q==='GOOD'?'#ffd84a':'#ffb46b');SFX.clack();crowdLevel=0.2;R.flash=0.25;
 }
@@ -815,7 +822,7 @@ function updateRace(dt){
   }
   if(R.ghost&&R.phase!=='marks'&&R.phase!=='set'&&R.phase!=='fs'){
     const gs=ghostS(R.t),gv=dtR>0?Math.max(0,(gs-R.gPrev)/dtR):(R.gV||0);R.gPrev=gs;
-    const gi=ghostLeg(R.t);R.gG+=dtR*cad(R.legs[gi].r,gv);R.gV=gv;R.gS=gs;R.gI=gi;
+    const gi=ghostLeg(R.t);R.gG+=dt*legRate(R.legs[gi].r,gv);R.gV=gv;R.gS=gs;R.gI=gi;
   }
   if(R.cam)camUpdate(R,dt);
   camera(dt);
@@ -825,10 +832,10 @@ function sim(h,hr){
   if(R.phase==='run'){R.t+=h;R.rt+=hr;}
   if(R.rivals&&(R.phase==='run'||R.phase==='finish')){R.tr+=h;const D=R.m.D;
     for(const rv of R.rivals){if(R.tr<rv.react)continue;rivStep(rv,D,h);
-      if(!rv.kicked&&rv.ft==null&&D.d-rv.s<rv.kick&&rv.plan!=='front'){rv.kicked=true;if(D.d>450&&R.phase==='run'&&Math.abs(rv.s-A[R.cur].s)<45)addMsg(rv.kn+' KICKS!','#ffd84a');}if(rv.ft==null&&rv.s>=D.d)rv.ft=R.tr-(rv.s-D.d)/Math.max(rv.v,0.1);if(rv.v>0.15)rv.G+=h*cad(rv.r,rv.v);}}
+      if(!rv.kicked&&rv.ft==null&&D.d-rv.s<rv.kick&&rv.plan!=='front'){rv.kicked=true;if(D.d>450&&R.phase==='run'&&Math.abs(rv.s-A[R.cur].s)<45)addMsg(rv.kn+' KICKS!','#ffd84a');}if(rv.ft==null&&rv.s>=D.d)rv.ft=R.tr-(rv.s-D.d)/Math.max(rv.v,0.1);rv.G+=hr*legRate(rv.r,rv.v);}}
   const c=A[R.cur];
   if(R.phase==='run'&&R.started&&c.state==='ctrl')moveCtrl(c,h,hr);
-  for(let i=0;i<A.length;i++){const a=A[i];if(a===c&&a.state==='ctrl')continue;aiStep(a,i,h);}
+  for(let i=0;i<A.length;i++){const a=A[i];if(a===c&&a.state==='ctrl')continue;aiStep(a,i,h,hr);}
   if(R.phase!=='run')return;
   if(R.cur<A.length-1){
     const rc=A[R.cur+1];
@@ -856,10 +863,11 @@ function moveCtrl(a,h,hr){
   const cap=vcap(a);if(a.v>cap)a.v-=(a.v-cap)*1.5*h;
   a.B=Math.min(1,a.B+0.12*hr);
   a.s+=a.v*h;a.d=lerp(a.d,R.pLat!=null?R.pLat:0.5,Math.min(1,h*1.5));
-  // legs cycle with ground speed, so feet never skate at any race speed
-  if(a.v>0.05)a.G+=h*cad(r,a.v);
+  // legs stride at your tapping tempo, locked so the foot you press lands on the tap; never backwards
+  const rate=legRate(r,a.v),gi=a.gA==null?a.G:a.gA+rate*(R.rt-a.gAt);
+  a.G+=Math.max(0.2*rate*hr,rate*hr+(gi-a.G)*Math.min(1,hr*10));
 }
-function aiStep(a,i,h){
+function aiStep(a,i,h,hr){
   const R=race,A=R.aths;
   if(a.state==='hidden'){if(i===R.cur+1&&A[R.cur].s>a.L.start-70){a.state='wait';a.s=a.L.start-7;a.v=0;a.d=1.15;}return;}
   if(a.state==='wait'||a.state==='go'){
@@ -874,7 +882,7 @@ function aiStep(a,i,h){
     a.coolT+=h;a.v=Math.max(0,a.v-2.4*h);a.s+=a.v*h;a.reach=Math.max(0,a.reach-h*3);
     if(!a.keepVis){a.d=lerp(a.d,1.9,Math.min(1,h*0.8));a.alpha=clamp(1-(a.coolT-1.2)/1.2,0,1);if(a.alpha<=0)a.state='gone';}
   }
-  if(a.v>0.15)a.G+=h*cad(a.r,a.v);
+  a.G+=hr*legRate(a.r,a.v);
 }
 function finish(c){
   const R=race,ft=R.t-(c.s-R.total)/Math.max(c.v,0.1);
