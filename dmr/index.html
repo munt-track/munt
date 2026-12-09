@@ -748,9 +748,11 @@ function newRace(key){
   if(m.indiv){race.rivals=mkRivals(race);race.cam={b:0,tgt:0,yaw:null,roll:0,cf:0};race.pLat=LANE_LAT[0];race.tr=0;
     const F=FIELDS[save.solo.field],b=boardOf(key);
     if(F&&F.rank&&b&&race.rankState!=='ok'){const R0=race;loadBoard(b.id).then(B=>{if(race===R0&&!R0.started&&(R0.phase==='intro'||R0.phase==='marks')&&B.state==='ok'){R0.rivals=mkRivals(R0);}});}}
+  if(!race.cam)race.cam={b:0,tgt:0,yaw:null,roll:0,cf:0};   // relays: same camera, same choice as the individual races
   resetAthletes();
   scene='race';paused=false;crowdLevel=0.07;
   if(m.indiv){const F=FIELDS[save.solo.field]||FIELDS[2];race.phase='intro';race.camAuto=save.solo.cam?0.7:0;banner(m.D.label,F.rank?'INDIVIDUAL RACE · RACING THE RANKINGS':'INDIVIDUAL RACE · '+F.name+' FIELD','#ffffff',1e9);return;}
+  race.camAuto=save.solo.cam?0.7:0;
   banner('ON YOUR MARKS',TX('Hold ← and → together on SET · release on the gun','Hold both thumbs down on SET · lift them on the gun'),'#ffffff',1.3);
 }
 function resetAthletes(){
@@ -1306,9 +1308,13 @@ function offCtx(){if(OFF.width!==cv.width||OFF.height!==cv.height){OFF.width=cv.
   if(!offC)offC=OFF.getContext('2d');offC.setTransform(1,0,0,1,0,0);offC.clearRect(0,0,OFF.width,OFF.height);offC.setTransform(SC*DPR,0,0,SC*DPR,0,0);return offC;}
 
 /* camera: the runner's eye, or a point on the swoop from the side view into it */
+const camLat=R=>R.pLat!=null?R.pLat:ctrlAth().d;   // a relay has no lanes to change: your runner's own line
 function camUpdate(R,dt){
   const C=R.cam;C.b=C.b<C.tgt?Math.min(C.tgt,C.b+dt/1.25):Math.max(C.tgt,C.b-dt/1.25);
-  const a=ctrlAth(),p=pOf(a.s),O=ovalAt(p,R.pLat),A=ovalAt(p+6+0.6*a.v,R.pLat),ty=Math.atan2(A.z-O.z,A.x-O.x);
+  const a=ctrlAth(),lat=camLat(R),p=pOf(a.s),O=ovalAt(p,lat),A=ovalAt(p+6+0.6*a.v,lat),ty=Math.atan2(A.z-O.z,A.x-O.x);
+  // baton passed: the view glides from the runner who brought it to the one who takes it
+  if(C.who&&C.who!==a){const o=C.who,po=pOf(o.s),Oo=ovalAt(po,o.d);C.hx=(C.hx||0)+Oo.x-O.x;C.hz=(C.hz||0)+Oo.z-O.z;C.hy=(C.hy||0)+gh(po,o.d)-gh(p,lat);}
+  C.who=a;if(C.hx||C.hz){const k=Math.exp(-dt*5);C.hx*=k;C.hz*=k;C.hy*=k;if(Math.abs(C.hx)+Math.abs(C.hz)<0.003)C.hx=C.hz=C.hy=0;}
   C.yaw=C.yaw==null?ty:C.yaw+angDiff(ty,C.yaw)*Math.min(1,dt*Math.max(1,R.pf)*3.5);   // you turn into the bend a little at a time
   const tr=bankF(p)*(BANK*0.85+0.12*Math.min(1,a.v*a.v/(9.8*RB3)));C.roll+=(tr-C.roll)*Math.min(1,dt*4);
   let cf=!R.started?(R.phase==='marks'?0.55:R.phase==='set'||R.phase==='run'?(held.L&&held.R?1:0.82):0):clamp(1-a.v/6,0,1)*0.85;
@@ -1316,7 +1322,7 @@ function camUpdate(R,dt){
   C.cf+=(cf-C.cf)*Math.min(1,dt*5);
 }
 function fpPose(R){
-  const a=ctrlAth(),C=R.cam,p=pOf(a.s),O=ovalAt(p,R.pLat),g=gh(p,R.pLat);
+  const a=ctrlAth(),C=R.cam,lat=camLat(R),p=pOf(a.s),O=ovalAt(p,lat),g=gh(p,lat)+(C.hy||0);
   const vis=Math.min(1,a.v/3)/Math.max(1,R.pf*0.7),ph=Math.PI*a.G,bob=0.045*Math.abs(Math.sin(ph))*vis,sway=0.03*Math.sin(ph)*vis;
   const rx=Math.sin(C.yaw),rz=-Math.cos(C.yaw),spd=a.v*R.pf,hf=(37+10*clamp((spd-8)/16,0,1))*D2R;
   let y=g+lerp(1.66,0.8,C.cf)+bob,pitch=lerp(0.05,0.3,C.cf)+0.015*Math.sin(2*ph)*vis,roll=C.roll+0.012*Math.sin(ph)*vis,fw=0;
@@ -1324,11 +1330,11 @@ function fpPose(R){
     y=lerp(y,g+P.hipY+0.13,air?sstep(0,1,u):k);fw=d.reach*0.85;
     pitch=lerp(pitch,air?0.04+0.3*Math.sin(Math.PI*u):-0.06+0.02*d.imp,air?u:k);
     roll+=(air?0.05*Math.sin(Math.PI*u):0)+0.04*d.imp*Math.sin(d.imp*22);}
-  return {x:O.x+rx*sway+O.hx*fw,y,z:O.z+rz*sway+O.hz*fw,yaw:C.yaw,pitch,roll,F:(W/2)/Math.tan(hf),cy:H/2};
+  return {x:O.x+rx*sway+O.hx*fw+(C.hx||0),y,z:O.z+rz*sway+O.hz*fw+(C.hz||0),yaw:C.yaw,pitch,roll,F:(W/2)/Math.tan(hf),cy:H/2};
 }
 function camPose(R,b){
   const E=fpPose(R);if(b>=1){E.w=1;E.D=0;return E;}
-  const a=ctrlAth(),p=pOf(a.s),O=ovalAt(p,R.pLat),yb=gh(p,R.pLat),t=ease(clamp(b,0,1));
+  const a=ctrlAth(),lat=camLat(R),p=pOf(a.s),O=ovalAt(p,lat),yb=gh(p,lat),t=ease(clamp(b,0,1));
   const th=Math.PI/2*(1-sstep(0.05,0.62,t)),D=lerp(8.5,0,sstep(0.4,1,t)),w=sstep(0.62,1,t);
   const dx=Math.sin(th)*-O.nx+Math.cos(th)*-O.hx,dz=Math.sin(th)*-O.nz+Math.cos(th)*-O.hz;
   const cx=O.x+dx*D,cz=O.z+dz*D,cy=lerp(yb+1.3,E.y,sstep(0.25,1,t));
@@ -1366,6 +1372,11 @@ function texTri(img,p0,t0,p1,t1,p2,t2,su,sv,sw,sh){
   ctx.transform(a,b,c,d,e,f);ctx.drawImage(img,su*2,sv*2,Math.max(1,sw*2),Math.max(1,sh*2),su,sv,sw,sh);ctx.restore();
 }
 function quadXf(S,w,h){ctx.transform((S[1][0]-S[0][0])/w,(S[1][1]-S[0][1])/w,(S[3][0]-S[0][0])/h,(S[3][1]-S[0][1])/h,S[0][0],S[0][1]);}
+// a relay's exchange zone: 10 m either side of the line, tinted, with a yellow line at each end
+function zone3D(C,pX){const Q=[];for(let d=-10;d<=10.01;d+=1){const o=ovalAt(pX+d,0);Q.push(cs(C,[o.x,gh(pX+d,0)+0.004,o.z]));}
+  for(let d=10;d>=-10.01;d-=1){const o=ovalAt(pX+d,TRK);Q.push(cs(C,[o.x,gh(pX+d,TRK)+0.004,o.z]));}
+  ctx.beginPath();if(polyPath(C,Q)){ctx.fillStyle='rgba(255,210,0,0.13)';ctx.fill();}
+  crossLine(C,pX-10,0.04,'#ffd400');crossLine(C,pX+10,0.04,'#ffd400');}
 function projQ(C,Q){const q=Q.map(P=>cs(C,P));if(q.some(v=>v[2]<NEAR))return null;return q.map(v=>pj(C,v));}
 function fillS(S,col){ctx.beginPath();ctx.moveTo(S[0][0],S[0][1]);for(let i=1;i<S.length;i++)ctx.lineTo(S[i][0],S[i][1]);ctx.closePath();ctx.fillStyle=col;ctx.fill();}
 // a line painted across the track at p (start, finish)
@@ -1429,8 +1440,10 @@ function drawFPArms(R,alpha){
     ctx.fillStyle='rgba(0,0,0,0.13)';ctx.beginPath();ctx.moveTo(ex-nx*s*74,ey-ny*s*74);ctx.lineTo(wx-nx*s*44,wy-ny*s*44);ctx.lineTo(wx-nx*s*14,wy-ny*s*14);ctx.lineTo(ex-nx*s*30,ey-ny*s*30);ctx.fill();
     if(r.acc==='bands'){const q=t=>[lerp(ex,wx,t),lerp(ey,wy,t),lerp(74,44,t)+3],A=q(0.72),B=q(0.97);ctx.beginPath();ctx.moveTo(A[0]+nx*A[2],A[1]+ny*A[2]);ctx.lineTo(B[0]+nx*B[2],B[1]+ny*B[2]);ctx.lineTo(B[0]-nx*B[2],B[1]-ny*B[2]);ctx.lineTo(A[0]-nx*A[2],A[1]-ny*A[2]);ctx.closePath();ctx.fillStyle='#f4f4f4';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=OUT;ctx.stroke();}
     if(s<0&&SLV(r)){fore(78,48,0.84,SLV(r));ctx.strokeStyle='rgba(255,255,255,0.1)';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(ex+nx*40,ey+ny*40);ctx.lineTo(lerp(ex,wx,0.8)+nx*26,lerp(ey,wy,0.8)+ny*26);ctx.stroke();}
-    // the fist, knuckles forward, thumb on the inside
+    // the fist, knuckles forward, thumb on the inside (in a relay the right one carries the baton)
     ctx.save();ctx.translate(hx,hy);ctx.rotate(ang+Math.PI/2);
+    if(s>0&&a.baton){ctx.save();ctx.rotate(-0.38);rr(-118,-19,236,38,17);ctx.fillStyle='#ffd400';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=OUT;ctx.stroke();   // the baton, across the fist, both ends out
+      ctx.fillStyle='rgba(255,255,255,0.45)';rr(-108,-12,216,8,4);ctx.fill();ctx.fillStyle='rgba(0,0,0,0.14)';rr(-108,6,216,9,4);ctx.fill();ctx.restore();}
     rr(-50,-44,100,86,30);ctx.fillStyle=sk;ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=OUT;ctx.stroke();
     ctx.fillStyle='rgba(0,0,0,0.12)';rr(-46,8,92,30,16);ctx.fill();
     ctx.strokeStyle=shade(sk,0.68);ctx.lineWidth=3.5;for(const fx of [-22,1,24]){ctx.beginPath();ctx.moveTo(fx,-43);ctx.quadraticCurveTo(fx+4,-30,fx+1,-18);ctx.stroke();}
@@ -1474,6 +1487,7 @@ function render3D(R,C){
   ctx.fillStyle='rgba(255,255,255,0.11)';
   if(!Q3.low)for(const P of G3.spk){const q=cam(P);if(q[2]<0.6||q[2]>26)continue;const [x,y]=pj(C,q);if(x<-20||x>W+20||y>H+400)continue;const w=C.F*0.045/q[2];ctx.fillRect(x-w,y-w*0.25,w*2,w*0.5);}
   for(const [A,B] of G3.lines)stripFill(C,A.map(cam),B.map(cam),'rgba(255,255,255,0.88)',th);
+  if(R.legs.length>1){const done=new Set();for(let i=1;i<R.legs.length;i++){const pX=pOf(R.legs[i].start),k=Math.round(mod(pX,LAP)*10);if(done.has(k))continue;done.add(k);zone3D(C,pX);}}
   const pF=pOf(R.total),pS=pOf(0);crossLine(C,pF,0.025,'#ffffff');if(Math.abs(mod(pS-pF,LAP))>0.5)crossLine(C,pS,0.025,'#ffffff');
   for(let k=0;k<NL;k++){const Q=[[pS-0.6,k*LW+0.25],[pS-0.6,k*LW+0.75],[pS-1.5,k*LW+0.75],[pS-1.5,k*LW+0.25]].map(([q,l])=>{const o=ovalAt(q,l);return [o.x,gh(q,l)+0.006,o.z];});
     const S=projQ(C,Q);if(!S||Math.abs(S[0][1]-S[3][1])<3)continue;ctx.save();quadXf(S,50,90);font(88,800,true);ctx.fillStyle='rgba(255,255,255,0.85)';ctx.textAlign='center';ctx.fillText(String(k+1),25,82);ctx.restore();}
@@ -1499,8 +1513,12 @@ function render3D(R,C){
     font(22,800,true);ctx.fillStyle='#e4e4ea';ctx.textAlign='left';ctx.fillText(R.m.title,22,188,300);ctx.restore();}
   // runners, far to near
   const list=[],me=ctrlAth();
-  for(const rv of R.rivals)list.push({r:rv.r,s:rv.s,lat:rv.lat,P:rivPose(R,rv),name:rv.r.name,al:1});
-  if(C.w<0.97&&C.D>0.4)list.push({r:me.r,s:me.s,lat:R.pLat,P:poseOf(me),al:clamp((C.D-0.4)/1.0,0,1),me:1});
+  for(const rv of R.rivals||[])list.push({r:rv.r,s:rv.s,lat:rv.lat,P:rivPose(R,rv),name:rv.r.name,al:1});
+  // a relay: your teammates where the side view has them (the next one waits in the zone, out from the kerb), and your PB ghost
+  if(!R.rivals){for(const t of R.aths)if(t!==me&&t.state!=='hidden'&&t.state!=='gone'&&t.alpha>0.02)list.push({r:t.r,s:t.s,lat:t.d,P:poseOf(t),al:t.alpha,mate:t,
+      name:t.state==='wait'||t.state==='go'?t.r.name:null,nc:'#ffd84a'});
+    if(ghostOn(R)){const r=R.legs[R.gI].r;list.push({r,s:R.gS,lat:2.6,P:runPose(R.gG,0,clamp(Math.pow((R.gV||0)/r.vmax,1.4),0,1)),al:0.32,ghost:1,name:'PB',nc:'rgba(200,230,255,0.85)'});}}
+  if(C.w<0.97&&C.D>0.4)list.push({r:me.r,s:me.s,lat:camLat(R),P:poseOf(me),al:clamp((C.D-0.4)/1.0,0,1),me:1,bat:me.baton});
   for(const it of list){const p=pOf(it.s),O=ovalAt(p,it.lat);it.O=O;it.q=cam([O.x,gh(p,it.lat),O.z]);}
   list.sort((a,b)=>b.q[2]-a.q[2]);
   for(const it of list){const q=it.q;if(q[2]<0.9)continue;const [x,y]=pj(C,q),u=C.F/q[2];if(x<-u*2||x>W+u*2)continue;
@@ -1508,9 +1526,13 @@ function render3D(R,C){
     const vx=it.O.x-C.x,vz=it.O.z-C.z,l=Math.hypot(vx,vz)||1,cosA=(it.O.hx*vx+it.O.hz*vz)/l,right=it.O.hx*C.rx+it.O.hz*C.rz;
     if(cosA>0.5)drawRunnerBack(it.r,it.P,x,y,u,it.al,false);
     else if(cosA<-0.5)drawRunnerBack(it.r,it.P,x,y,u,it.al,true);
-    else{ctx.save();if(right<0){ctx.translate(x,0);ctx.scale(-1,1);ctx.translate(-x,0);}drawRunnerSide(it.r,it.P,x,y,u,it.al,false,false);ctx.restore();}
-    if(it.name&&q[2]<40){ctx.globalAlpha=clamp((40-q[2])/12,0,1)*0.9;text(it.name,x,y-2.02*u-4,clamp(u*0.16,11,18),'#ffffff','center',800,true);ctx.globalAlpha=1;}
+    else{ctx.save();if(right<0){ctx.translate(x,0);ctx.scale(-1,1);ctx.translate(-x,0);}drawRunnerSide(it.r,it.P,x,y,u,it.al,!!it.ghost,!!it.bat);ctx.restore();}
+    if(it.name&&q[2]<40){ctx.globalAlpha=clamp((40-q[2])/12,0,1)*0.9;text(it.name,x,y-2.02*u-4,clamp(u*0.16,11,18),it.nc||'#ffffff','center',800,true);ctx.globalAlpha=1;}
   }
+  // your next runner: the same pass cue as the side view, over their head (kept on screen when they're right in front of you)
+  if(R.phase==='run'&&!R.rivals&&R.cur<R.aths.length-1){const rc=R.aths[R.cur+1];
+    if(rc.state==='wait'||rc.state==='go'){const gap=rc.s-me.s;if(gap<6.5){const p=pOf(rc.s),O=ovalAt(p,rc.d),q=cam([O.x,gh(p,rc.d)+2.15,O.z]);
+      let x=W/2,y=160;if(q[2]>0.3){[x,y]=pj(C,q);}passCue(R,me,rc,clamp(x,W*0.22,W*0.7),clamp(y,240,H*0.55));}}}
   ctx.restore();
   // speed, and your own arms
   const a=me,I=clamp((a.v*R.pf-12)/14,0,1)*C.w;
@@ -1759,8 +1781,7 @@ function world2D(R){
   const list=[];
   R.aths.forEach(a=>{if(a.state!=='hidden'&&a.state!=='gone')list.push({a,d:a.d});});
   if(R.rivals)for(const rv of R.rivals)list.push({rv,d:rv.lat});
-  const showGhost=!R.rivals&&R.ghost&&R.phase!=='marks'&&R.phase!=='set'&&R.phase!=='fs'&&R.gS!=null&&!(R.phase==='finish'&&R.phaseT>2);
-  if(showGhost)list.push({g:true,d:2.6});
+  if(ghostOn(R))list.push({g:true,d:2.6});
   list.sort((p,q)=>q.d-p.d);
   const c=ctrlAth();let headY=420,rcHead=null;
   for(const it of list){
@@ -1782,19 +1803,20 @@ function world2D(R){
     const rc=R.aths[R.cur+1];
     if(rc.state==='wait'||rc.state==='go'){
       const gap=rc.s-c.s;
-      if(gap<6.5){
-        const PZ=passZ(c,rc),x=sx(rc.s,rc.d),y=(rcHead!=null?rcHead:dY(rc.d)-2*V.ppm*dS(rc.d))-58,ok=gap>=PZ[0]&&gap<=PZ[1],near=gap<=PZ[2];
-        const col=ok?'#3fd17a':near?'#ffd84a':'rgba(255,255,255,0.35)',pul=ok?1+Math.sin(gtime*20)*0.08:1;
-        ctx.beginPath();ctx.arc(x,y,26*pul,0,7);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='rgba(6,6,8,0.8)';ctx.stroke();
-        text('↑',x,y+11,32,'#0b0b0c','center',800);
-        font(19,800,true);ctx.textAlign='left';ctx.lineWidth=4;ctx.strokeStyle='rgba(6,6,8,0.85)';const pl=ok?'PASS NOW!':near?'REACH…':gap.toFixed(1)+' m';ctx.strokeText(pl,x+34,y+7);ctx.fillStyle=col;ctx.fillText(pl,x+34,y+7);
-      }
+      if(gap<6.5)passCue(R,c,rc,sx(rc.s,rc.d),(rcHead!=null?rcHead:dY(rc.d)-2*V.ppm*dS(rc.d))-58);
     }
   }
   const cx=sx(c.s,c.d);
   R.msgs.forEach((m,i)=>{const a=clamp(Math.min(m.t/0.08,(m.dur-m.t)/0.3),0,1);ctx.save();ctx.globalAlpha=a;font(PHONE()?34:24,800,true);ctx.textAlign='center';ctx.lineWidth=5;ctx.strokeStyle='rgba(6,6,8,0.85)';const yy=headY-28-(R.msgs.length-1-i)*(PHONE()?40:30)-m.t*14;ctx.strokeText(m.text,cx,yy);ctx.fillStyle=m.color;ctx.fillText(m.text,cx,yy);ctx.restore();});
   ctx.restore();
 }
+const ghostOn=R=>!R.rivals&&R.ghost&&R.phase!=='marks'&&R.phase!=='set'&&R.phase!=='fs'&&R.gS!=null&&!(R.phase==='finish'&&R.phaseT>2);
+// the baton cue: grey while far, yellow when nearly in reach, green and pulsing when it's time to press ↑
+function passCue(R,c,rc,x,y){const gap=rc.s-c.s,PZ=passZ(c,rc),ok=gap>=PZ[0]&&gap<=PZ[1],near=gap<=PZ[2];
+  const col=ok?'#3fd17a':near?'#ffd84a':'rgba(255,255,255,0.35)',pul=ok?1+Math.sin(gtime*20)*0.08:1;
+  ctx.beginPath();ctx.arc(x,y,26*pul,0,7);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='rgba(6,6,8,0.8)';ctx.stroke();
+  text('↑',x,y+11,32,'#0b0b0c','center',800);
+  font(19,800,true);ctx.textAlign='left';ctx.lineWidth=4;ctx.strokeStyle='rgba(6,6,8,0.85)';const pl=ok?'PASS NOW!':near?'REACH…':gap.toFixed(1)+' m';ctx.strokeText(pl,x+34,y+7);ctx.fillStyle=col;ctx.fillText(pl,x+34,y+7);}
 function overlays(R,c){
   if(c.state==='ctrl'&&R.started){const fat=clamp(1-c.E/0.15,0,1);if(fat>0){const g=ctx.createRadialGradient(W/2,H/2,H*0.45,W/2,H/2,H*0.95);g.addColorStop(0,'rgba(120,0,0,0)');g.addColorStop(1,`rgba(140,0,10,${0.35*fat*(0.75+0.25*Math.sin(gtime*6))})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}}
   drawHUD(R);
@@ -2206,7 +2228,7 @@ function renderMenu(){
       ['START',TX('On SET, hold ← and → together. On the gun, lift them: each key you lift is a step. Moving early, or under 0.100 s, is a false start.','On SET, hold both thumbs on the screen. On the gun, lift them: each thumb is a step. Lifting early, or under 0.100 s, is a false start.')],
       ['DIVE',TX('In the last metres, hold ← and → together to dive: your chest crosses first. Too early and you face-plant short.','In the last metres, hold both thumbs down to dive: your chest crosses first. Too early and you face-plant short.')],
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
-      ['SOLO',TX('INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. C before the gun = first person.','INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. CAMERA before the gun.')],
+      ['SOLO',TX('INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. Any race: C before the gun = first person.','INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. CAMERA before the gun.')],
       ['SQUAD','DMR LINEUP subs anyone in for Moeller or reorders the legs. QUALIFYING shows the nationals standards.'],
       ['RANKINGS','Your best time in every race goes on a board everyone sees. No name yet? You’re a Mystery Munter. TODAY shows the day’s best.'],
       [TX('MUSIC','PAUSE'),TX('Every race has its own track. N turns music on or off, M mutes everything. Esc pauses.','Tap PAUSE in the top corner to resume, restart, quit or turn the sound off.')],
