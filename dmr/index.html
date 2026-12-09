@@ -694,10 +694,12 @@ function newRace(key){
     ghost:pb&&pb.ghost?pb.ghost:null,ghostPass:pb&&pb.splits?pb.splits.reduce((a,s)=>{a.push((a.length?a[a.length-1]:0)+s);return a;},[]):[],pbTime:pb?pb.time:null,
     stats:{steps:0,perfect:0,good:0,rushed:0,late:0,stumbles:0,falls:0,react:null,best:0},
     streak:0,msgs:[],banner:null,zoom:0,bells:{},finishT:null,dqWhy:null,shake:0,flash:0,gG:0,gPrev:0,jamT:-9};
-  if(m.indiv){race.rivals=mkRivals(race);race.cam={b:0,tgt:0,yaw:null,roll:0,cf:0};race.pLat=LANE_LAT[0];race.tr=0;}
+  if(m.indiv){race.rivals=mkRivals(race);race.cam={b:0,tgt:0,yaw:null,roll:0,cf:0};race.pLat=LANE_LAT[0];race.tr=0;
+    const F=FIELDS[save.solo.field],b=boardOf(key);
+    if(F&&F.rank&&b&&race.rankState!=='ok'){const R0=race;loadBoard(b.id).then(B=>{if(race===R0&&!R0.started&&(R0.phase==='intro'||R0.phase==='marks')&&B.state==='ok'){R0.rivals=mkRivals(R0);}});}}
   resetAthletes();
   scene='race';paused=false;crowdLevel=0.07;
-  if(m.indiv){race.phase='intro';race.camAuto=save.solo.cam?0.7:0;banner(m.D.label,'INDIVIDUAL RACE · '+(FIELDS[save.solo.field]||FIELDS[1]).name+' FIELD','#ffffff',1e9);return;}
+  if(m.indiv){const F=FIELDS[save.solo.field]||FIELDS[2];race.phase='intro';race.camAuto=save.solo.cam?0.7:0;banner(m.D.label,F.rank?'INDIVIDUAL RACE · RACING THE RANKINGS':'INDIVIDUAL RACE · '+F.name+' FIELD','#ffffff',1e9);return;}
   banner('ON YOUR MARKS',TX('Hold ← and → together on SET · release on the gun','Hold both thumbs down on SET · lift them on the gun'),'#ffffff',1.3);
 }
 function resetAthletes(){
@@ -930,7 +932,7 @@ function finish(c){
   SFX.cheer();crowdLevel=0.38;
   const splits=R.legs.map((L,i)=>R.passT[i]-(i?R.passT[i-1]:0));R.splits=splits;
   const prev=save.pb[R.key];R.newPB=!prev||ft<prev.time;R.prevPB=prev?prev.time:null;
-  if(R.newPB)save.pb[R.key]={time:ft,splits,ghost:R.rec,date:Date.now(),lineup:R.m.runner&&R.m.runner.tag||R.legs.map(L=>L.r.id).join(',')};
+  if(R.newPB)save.pb[R.key]={time:ft,splits,ghost:R.rec,date:Date.now(),lineup:R.m.runner&&R.m.runner.tag?(R.m.runner.tag+(R.m.indiv?'|'+quarterTag(R,ft):'')).slice(0,80):R.legs.map(L=>L.r.id).join(',')};
   const lb=save.legBest[R.key]||(save.legBest[R.key]=[]);
   R.legPB=splits.map((s,i)=>{const was=lb[i];if(was==null||s<was)lb[i]=s;return {t:s,was,best:was==null||s<was};});
   persist();
@@ -1015,6 +1017,7 @@ const SOLO_D=[
 ];
 // rival finishing times as a multiple of par
 const FIELDS=[
+ {name:'RANKINGS',sub:'The runners around your time on the board',rank:true},
  {name:'CONFERENCE',sub:'A field you should beat',m:[0.97,0.985,1.0,1.015,1.035]},
  {name:'NATIONALS',sub:'Pace it right, then kick',m:[0.935,0.945,0.955,0.97,0.985]},
  {name:'OLYMPIC',sub:'Perfect rhythm, perfect pacing',m:[0.905,0.915,0.925,0.935,0.95]},
@@ -1028,42 +1031,89 @@ function rivStep(rv,D,h){
   if(rv.ft!=null){rv.v=Math.max(1.4,rv.v-1.8*h);rv.s+=rv.v*h;return;}
   const rem=D.d-rv.s,f=rv.s/D.d;let vt=rv.vc;
   // front-runners go out hard and pay for it late; kickers sit a little slower and close hard
-  if(rv.plan==='front')vt*=f<0.55?1.035:1.035-0.075*Math.min(1,(f-0.55)/0.45);
+  if(rv.plan==='splits'){const k=clamp(f*4,0,3.999),i=Math.floor(k),fr=k-i;let m=rv.seg[i];   // their own quarters, blended at the joins
+    if(i<3&&fr>0.85)m=lerp(m,rv.seg[i+1],(fr-0.85)/0.3);else if(i>0&&fr<0.15)m=lerp(rv.seg[i-1],m,0.5+fr/0.3);vt*=m;}
+  else if(rv.plan==='front')vt*=f<0.55?1.035:1.035-0.075*Math.min(1,(f-0.55)/0.45);
   else if(rv.plan==='kick')vt*=0.985;
   if(rem<rv.kick)vt*=1+rv.kb*clamp((rv.kick-rem)/(rv.kick*0.35),0,1);
   vt*=1+0.012*Math.sin(rv.s*0.045+rv.ph);
-  const am=rv.r.a0*Math.max(0,1-rv.v/(rv.r.vmax+0.4))+0.35;
+  const am=(rv.am||1)*rv.r.a0*Math.max(0,1-rv.v/(rv.r.vmax+0.4))+0.35;
   rv.v=rv.v<vt?Math.min(vt,rv.v+am*h):Math.max(vt,rv.v-0.9*h);
   rv.s+=rv.v*h;
 }
-function rivTime(rv,D){
-  const s=rv.s,v=rv.v,ft=rv.ft;rv.s=0;rv.v=0;rv.ft=null;let t=rv.react;const h=0.08;
-  while(rv.s<D.d&&t<4000){rivStep(rv,D,h);t+=h;}
+function rivTime(rv,D,qs){
+  const s=rv.s,v=rv.v,ft=rv.ft;rv.s=-0.3;rv.v=0;rv.ft=null;let t=rv.react;const h=rv.rank?(D.d>900?0.02:0.01):0.08;   // ranked runners finish on their real time
+  while(rv.s<D.d&&t<4000){rivStep(rv,D,h);t+=h;
+    if(qs)for(let k=1;k<=3;k++)if(qs[k-1]==null&&rv.s>=D.d*k/4)qs[k-1]=t-(rv.s-D.d*k/4)/Math.max(rv.v,0.1);}
   const T=t-(rv.s-D.d)/Math.max(rv.v,0.1);rv.s=s;rv.v=v;rv.ft=ft;return T;
 }
 // the rest of the field: fellow Munters with their own looks, not squad members, so nobody mistakes them for names on the rankings
 const MUNTER={skin:['#f1c9a8','#e8b892','#d29a6c','#b47a50','#8c5a3a','#f4d3b8','#6f4630'],hair:['#1d1410','#3a2618','#6b4a2f','#a57843','#d8b46a','#121212','#8a3b1c'],
   hs:['tousled','curtain','curly','swept','fluffy','mop','side','shaggy','short','buzz'],shoe:['#ff4fa3','#20d0b0','#ffb000','#7a5cff','#3ad14f','#ff5a2a','#f4f4f4','#2e7dff'],shoe2:['#ffffff','#151515','#ffd23f']};
-const pickOne=a=>a[(Math.random()*a.length)|0];
-function mkMunter(kit,D,num){
-  return Object.assign(mkSolo(ROSTER[0].id,kit,D,num),{id:'munter'+num,name:'FELLOW MUNTER',key:'FM',trait:'',tdesc:'',
-    skin:pickOne(MUNTER.skin),hair:pickOne(MUNTER.hair),hs:pickOne(MUNTER.hs),shoe:pickOne(MUNTER.shoe),shoe2:pickOne(MUNTER.shoe2),
-    face:pickOne(['smile','grin','focused','calm','fierce']),glasses:Math.random()<0.2?pickOne(['clear','round','shades','sport']):'',acc:Math.random()<0.3?pickOne(['headband','bands','cap','chain']):'',sleeve:Math.random()<0.5?SLEEVE:null,
-    cheeks:false,vmax:D.vmax,bud:1,passW:0,perfW:0,grit:0});   // rivals race on pace, not on traits
+function hashStr(t){let h=2166136261;for(const c of String(t))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
+function seeded(seed){let a=seed|0;return ()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+const pickOne=(a,rnd=Math.random)=>a[(rnd()*a.length)|0];
+const RIV_FIT={vmax:0,bud:1,passW:0,perfW:0,grit:0,cheeks:false};   // rivals race on pace, not on traits
+function mkMunter(kit,D,num,rnd=Math.random,name='FELLOW MUNTER'){
+  return Object.assign(mkSolo(ROSTER[0].id,kit,D,num),{id:'munter'+num,name,key:'FM',trait:'',tdesc:'',
+    skin:pickOne(MUNTER.skin,rnd),hair:pickOne(MUNTER.hair,rnd),hs:pickOne(MUNTER.hs,rnd),shoe:pickOne(MUNTER.shoe,rnd),shoe2:pickOne(MUNTER.shoe2,rnd),
+    face:pickOne(['smile','grin','focused','calm','fierce'],rnd),glasses:rnd()<0.2?pickOne(['clear','round','shades','sport'],rnd):'',acc:rnd()<0.3?pickOne(['headband','bands','cap','chain'],rnd):'',sleeve:rnd()<0.5?SLEEVE:null},RIV_FIT,{vmax:D.vmax});
+}
+// a runner off the rankings board, in their own look when their row carries it (newer posts do)
+function rankRunner(row,D,num){
+  const T=parseTag(row.lineup),rnd=seeded(hashStr(row.name)),name=String(row.name).toUpperCase().slice(0,16);
+  const kit=T.kit&&KITS.some(k=>k.id===T.kit)?T.kit:pickOne(KITS,rnd).id;
+  if(T.look)return Object.assign(mkSolo(lookAth(T.look,name),kit,D,num),RIV_FIT,{vmax:D.vmax,name,key:'RK',trait:'',tdesc:''});
+  if(T.roster)return Object.assign(mkSolo(T.roster,kit,D,num),RIV_FIT,{vmax:D.vmax,name,key:'RK',trait:'',tdesc:''});
+  return mkMunter(kit,D,num,rnd,name);
+}
+// who you race on the RANKINGS field: about three just faster than you and two just slower
+function rankPicks(R,par){
+  const b=boardOf(R.key),B=b&&RK[b.id];if(!B||B.state!=='ok'||!B.rows)return null;
+  const me=(save.name||'').toLowerCase(),mine=me?B.rows.find(r=>r.name.toLowerCase()===me):null,pb=save.pb[R.key];
+  const ref=Math.min(mine?mine.time:1e9,pb?pb.time:1e9);const at=ref<1e9?ref:par;
+  const others=B.rows.filter(r=>r.name.toLowerCase()!==me),i=others.filter(r=>r.time<at).length,st=clamp(i-3,0,Math.max(0,others.length-5));
+  return {ref:at,rows:others.slice(st,st+5).map(r=>Object.assign({rank:B.rows.indexOf(r)+1},r))};
+}
+function rivBase(r,i,rnd,plan,target,D,extra){
+  return Object.assign({r,lane:i+1,lat:LANE_LAT[i+1],s:-0.3,v:0,G:rnd()*2,ft:null,react:0.14+rnd()*0.09,ph:rnd()*6.3,plan,kn:r.name,target,
+    kick:plan==='kick'?clamp(D.d*0.25,60,400):clamp(D.d*0.18,30,260),kb:D.d<=400?0.015:plan==='kick'?0.11+rnd()*0.04:plan==='front'?0.02:0.07+rnd()*0.05,vc:D.vth},extra||{});
+}
+function fitRival(rv,D){
+  let lo=D.d/rv.target*0.7,hi=D.d/rv.target*1.5;
+  for(let k=0;k<(rv.rank?22:18);k++){rv.vc=(lo+hi)/2;if(rivTime(rv,D)>rv.target)lo=rv.vc;else hi=rv.vc;}
+  rv.vc=(lo+hi)/2;return rv;
+}
+// their quarter splits (fractions of their time): shape each quarter's speed by running it until the quarters match
+function fitSplits(rv,D,q){
+  const T=rv.target,want=[q[0],q[1]-q[0],q[2]-q[1],1-q[2]].map(x=>x*T);rv.seg=[1,1,1,1];rv.vc=D.d/T;
+  for(let it=0;it<8;it++){const qs=[],tot=rivTime(rv,D,qs);if(qs.some(x=>x==null))break;
+    const got=[qs[0],qs[1]-qs[0],qs[2]-qs[1],tot-qs[2]];
+    if(rv.seg[0]>1.3&&got[0]>want[0])rv.am=Math.min(2.2,(rv.am||1)*Math.pow(got[0]/want[0],2.5));   // a quicker start than pace alone gives: stronger drive phase
+    rv.seg=rv.seg.map((m,k)=>clamp(m*Math.pow(got[k]/want[k],0.9),0.7,1.4));}
+  return rv;
 }
 function mkRivals(R){
-  const S=save.solo,D=R.m.D,F=FIELDS[S.field]||FIELDS[1],par=D.d/R.m.runner.vth+2;
+  const S=save.solo,D=R.m.D,F=FIELDS[S.field]||FIELDS[2],par=D.d/R.m.runner.vth+2;
+  if(F.rank)return rankRivals(R,D,par);
   const kits=KITS.filter(k=>k.col!==R.m.runner.kit).sort(()=>Math.random()-0.5);
   const mult=F.m.slice().sort(()=>Math.random()-0.5);
   const plans=D.d<=450?['even','even','even','even','even']:['front','even','kick','even','kick'].sort(()=>Math.random()-0.5);
-  return [0,1,2,3,4].map(i=>{
-    const r=mkMunter(kits[i].id,D,i+2),plan=plans[i];
-    const rv={r,lane:i+1,lat:LANE_LAT[i+1],s:-0.3,v:0,G:Math.random()*2,ft:null,react:0.14+Math.random()*0.09,ph:Math.random()*6.3,plan,kn:kits[i].name,
-      target:par*mult[i],kick:plan==='kick'?clamp(D.d*0.25,60,400):clamp(D.d*0.18,30,260),kb:D.d<=400?0.015:plan==='kick'?0.11+Math.random()*0.04:plan==='front'?0.02:0.07+Math.random()*0.05,vc:D.vth};
-    let lo=D.d/rv.target*0.7,hi=D.d/rv.target*1.5;
-    for(let k=0;k<18;k++){rv.vc=(lo+hi)/2;if(rivTime(rv,D)>rv.target)lo=rv.vc;else hi=rv.vc;}
-    rv.vc=(lo+hi)/2;return rv;
-  });
+  return [0,1,2,3,4].map(i=>fitRival(rivBase(mkMunter(kits[i].id,D,i+2),i,Math.random,plans[i],par*mult[i],D,{kn:kits[i].name}),D));
+}
+function rankRivals(R,D,par){
+  const P=rankPicks(R,par),rows=P?P.rows:[],ref=P?P.ref:Math.min(save.pb[R.key]?save.pb[R.key].time:1e9,par);
+  R.rankState=P?(rows.length?'ok':'empty'):'none';
+  const used=new Set([R.m.runner.kit]),out=[];
+  rows.forEach((row,i)=>{const r=rankRunner(row,D,i+2),rnd=seeded(hashStr(row.name)+7),T=parseTag(row.lineup);used.add(r.kit);
+    const plan=T.q?'splits':D.d<=450?'even':['front','even','kick'][hashStr(row.name)%3];
+    const ex={rank:row.rank,q:T.q};if(T.q)ex.kick=0;const rv=rivBase(r,i,rnd,plan,row.time,D,ex);
+    if(T.q)fitSplits(rv,D,T.q);out.push(fitRival(rv,D));});
+  // not enough people on the board near you: fellow Munters close to your time fill the lanes
+  const kits=KITS.filter(k=>!used.has(k.col)).sort(()=>Math.random()-0.5),mult=[0.985,1.0,1.012,0.993,1.025];
+  for(let i=out.length,j=0;i<5;i++,j++){const r=mkMunter(kits[j%kits.length].id,D,i+2),plan=D.d<=450?'even':['front','even','kick'][j%3];
+    out.push(fitRival(rivBase(r,i,Math.random,plan,ref*mult[j],D),D));}
+  return out;
 }
 // everyone runs their lane line; in the 800 and up they cut in after the break and swing wide to pass
 function laneTarget(me,base,obs){
@@ -1105,6 +1155,7 @@ function startSolo(){SFX.blip();newRace('solo'+soloD().d);}
 save.solo=Object.assign({id:'kaprynski',kit:'red',di:2,field:1,cam:0},save.solo&&typeof save.solo==='object'?save.solo:{});
 if(!ROSTER.some(a=>a.id===save.solo.id))save.solo.id='kaprynski';
 if(!KITS.some(k=>k.id===save.solo.kit))save.solo.kit='red';
+if(save.solo.fv!==2){save.solo.field=0;save.solo.fv=2;}   // the RANKINGS field arrived first in the list
 save.solo.di=clamp(save.solo.di|0,0,SOLO_D.length-1);save.solo.field=clamp(save.solo.field|0,0,FIELDS.length-1);save.solo.cam=save.solo.cam?1:0;
 
 /* ---------------- my runner: made once, saved, edited any time ---------------- */
@@ -1127,7 +1178,19 @@ function meAth(m){m=m||save.me;const S=STRENGTHS[m.str],sh=SHOES[m.shoe];
   return {id:'me',name:save.name?save.name.toUpperCase():'YOU',key:'ME',skin:SKINS[m.skin],hair:HAIRC[m.hair][0],hs:HSTY[m.hs][0],face:FACES[m.face][0],glasses:GLASSES[m.gl][0],acc:ACCS[m.acc][0],
     shoe:sh[0],shoe2:sh[1],sleeve:SLEEVES[m.sleeve][0]||null,trait:S.n,tdesc:S.d,perf:S.perf||0,vmaxM:S.vmaxM||0,bud:S.bud||0,grit:S.grit||0};}
 // the rankings remember your strength and kit with each time
-function meRunner(m,D){m=m||save.me;const r=mkSolo(meAth(m),KITS[m.kit].id,D||soloD());r.tag='me|'+STRENGTHS[m.str].id+'|'+KITS[m.kit].id;return r;}
+const LOOKK=['skin','face','hs','hair','gl','acc','shoe','sleeve'];
+const lookCode=m=>LOOKK.map(k=>(clamp(m[k]|0,0,35)).toString(36)).join('');
+function lookAth(code,name){const m={};LOOKK.forEach((k,i)=>{m[k]=clamp(parseInt(code[i]||'0',36)||0,0,ME_LISTS[k].length-1);});const sh=SHOES[m.shoe];
+  return {id:'rk',name,key:'RK',skin:SKINS[m.skin],hair:HAIRC[m.hair][0],hs:HSTY[m.hs][0],face:FACES[m.face][0],glasses:GLASSES[m.gl][0],acc:ACCS[m.acc][0],shoe:sh[0],shoe2:sh[1],sleeve:SLEEVES[m.sleeve][0]||null,trait:'',tdesc:''};}
+// a row's lineup: 'me|strength|kit|look|q1.q2.q3' (newer), 'me|strength|kit' (older), or a squad id (oldest)
+function parseTag(t){t=String(t||'');const p=t.split('|');
+  if(p[0]!=='me')return {roster:ROSTER.some(a=>a.id===t)?t:null};
+  let q=p[4]?p[4].split('.').map(x=>+x/1000):null;if(!q||q.length!==3||!q.every((x,i)=>x>0.05&&x<0.95&&(i===0||x>q[i-1])))q=null;
+  return {str:p[1],kit:p[2],look:/^[0-9a-z]{8}$/.test(p[3]||'')?p[3]:null,q};}
+// time (fraction of the finish) at each quarter of the race, from the race record
+function quarterTag(R,ft){const rec=R.rec,at=x=>{let i=rec.findIndex(v=>v>=x);if(i<=0)return 0;return (i-1+(x-rec[i-1])/Math.max(1e-6,rec[i]-rec[i-1]))*0.1;};
+  return [1,2,3].map(k=>Math.round(clamp(at(R.total*k/4)/ft,0.06,0.94)*1000)).join('.');}
+function meRunner(m,D){m=m||save.me;const r=mkSolo(meAth(m),KITS[m.kit].id,D||soloD());r.tag='me|'+STRENGTHS[m.str].id+'|'+KITS[m.kit].id+'|'+lookCode(m);return r;}
 
 /* ---------------- first person: a 3D 200 m banked indoor track ---------------- */
 // world: x east, z north, y up. Home straight runs east along z=-radius; the finish is halfway down it.
@@ -1411,10 +1474,11 @@ function drawSoloStart(R){
     return;
   }
   if(R.phase==='intro'){
-    const rows=[{lane:1,r:ctrlAth().r,me:1}].concat(R.rivals.map(rv=>({lane:rv.lane+1,r:rv.r})));
-    panel(14,178,300,48+rows.length*31,0.82);text('START LIST',30,204,15,'#a9a9b2','left',800);
-    rows.forEach((it,i)=>{const y=234+i*31;text(String(it.lane),30,y,18,'#a9a9b2','left',800);rr(52,y-16,9,20,3);ctx.fillStyle=it.r.kit;ctx.fill();
-      text(it.r.name+(it.me&&it.r.name!=='YOU'?'  · YOU':''),70,y,20,it.me?'#ffd84a':'#fff','left',800,true,230);});
+    const rows=[{lane:1,r:ctrlAth().r,me:1}].concat(R.rivals.map(rv=>({lane:rv.lane+1,r:rv.r,rv})));
+    panel(14,178,300,48+rows.length*31,0.82);text(R.rankState==='ok'?'START LIST · FROM THE RANKINGS':'START LIST',30,204,15,'#a9a9b2','left',800);
+    rows.forEach((it,i)=>{const y=234+i*31,rk=it.rv&&it.rv.rank;text(String(it.lane),30,y,18,'#a9a9b2','left',800);rr(52,y-16,9,20,3);ctx.fillStyle=it.r.kit;ctx.fill();
+      text(it.r.name+(it.me&&it.r.name!=='YOU'?'  · YOU':''),70,y,20,it.me?'#ffd84a':'#fff','left',800,true,rk?150:230);
+      if(rk)text('#'+rk+'  '+fmt(it.rv.target),298,y,15,'#a9a9b2','right',700);});
     const ty=190+48+rows.length*31;panel(14,ty,300,166,0.82);text('PACING',30,ty+26,15,'#a9a9b2','left',800);
     ['Tap speed = run speed','Slow taps save energy, fast taps burn it','Under the cruise line it comes back','Stay left of the gold ▼ to last','Tuck in behind a runner: −30%'].forEach((t,i)=>text(t,30,ty+54+i*25,18,i===3?'#ffd84a':'#fff','left',700,false,270));
     panel(W-566,372,552,134,0.8);
@@ -1429,12 +1493,19 @@ let soloSel=0,rHits=[];
 const ORD=n=>n+(n%100>=11&&n%100<=13?'TH':['TH','ST','ND','RD'][n%10]||'TH');
 const PLACECOL=n=>n===1?'#ffd84a':n===2?'#dfe6ef':n===3?'#e3a36b':'#9fb4d0';
 function lapsTxt(d){const n=Math.floor(d/LAP+1e-6),x=Math.round(d-n*LAP);return (n===1?'1 lap':n+' laps')+(x>0?' + '+x+' m':'')+' of the 200 m banked track';}
+const soloBoard=()=>boardOf('solo'+soloD().d);
+function soloPreload(){const b=soloBoard(),F=FIELDS[save.solo.field];if(b&&F&&F.rank)loadBoard(b.id);}
+// what the RANKINGS field will be, said plainly
+function rankSub(){const b=soloBoard(),B=b&&RK[b.id];if(!B||B.state==='idle'||B.state==='loading')return 'Loading the '+(b?b.nm:'')+' board…';
+  if(B.state==='err')return 'Can’t reach the board: fellow Munters fill in';
+  const me=(save.name||'').toLowerCase(),n=B.rows.filter(r=>r.name.toLowerCase()!==me).length;
+  return n?`${Math.min(5,n)} from the ${b.nm} board, around your time`:'Nobody on this board yet: fellow Munters fill in';}
 function soloAdj(row,dir){const S=save.solo;
   if(row===0)S.di=mod(S.di+dir,SOLO_D.length);
   else if(row===1)S.field=mod(S.field+dir,FIELDS.length);
   else if(row===2)S.cam=S.cam?0:1;
   else return;
-  persist();SFX.blip();
+  persist();SFX.blip();soloPreload();
 }
 // rows: distance, field, camera, my runner, start, back
 function soloKey(id){
@@ -1449,13 +1520,13 @@ function drawSoloSetup(){
   ctx.fillStyle='rgba(5,5,7,0.6)';ctx.fillRect(0,0,W,H);
   const S=save.solo,D=soloD(),F=FIELDS[S.field],pb=save.pb['solo'+D.d],me=meRunner(null,D),K=KITS[save.me.kit];
   if(PHONE()){soloSetupPhone(S,D,F,pb,me,K);return;}
-  screenHead('INDIVIDUAL RACE','Pick a distance and a field. Five fellow Munters line up beside you in their own kits.');
+  screenHead('INDIVIDUAL RACE',F.rank?'Pick a distance. You race the five runners around your time on that board.':'Pick a distance and a field. Five fellow Munters line up beside you in their own kits.');
   const rows=[
     ['DISTANCE',`par ${fmt(D.d/D.vth,1)}`+(pb?` · your PB ${fmt(pb.time)}`:' · no PB yet'),'◀ '+D.label+' ▶'],
-    ['FIELD',F.sub,'◀ '+F.name+' ▶'],
+    ['FIELD',F.rank?rankSub():F.sub,'◀ '+F.name+' ▶'],
     ['CAMERA',S.cam?'Through your runner’s eyes. C switches it before the gun':'Side on. C switches to first person before the gun',S.cam?'FIRST PERSON':'SIDE VIEW'],
     ['MY RUNNER',me.trait+' · '+me.tdesc,'EDIT'],
-    ['START RACE',`${D.label} · ${F.name.toLowerCase()} field`,'ENTER'],
+    ['START RACE',F.rank?`${D.label} · against the rankings`:`${D.label} · ${F.name.toLowerCase()} field`,'ENTER'],
     ['BACK','',''],
   ];
   rows.forEach((it,i)=>{const x=60,y=194+i*66,w=600,h=i===5?48:56;
@@ -1479,9 +1550,9 @@ function soloSetupPhone(S,D,F,pb,me,K){
   dtext('INDIVIDUAL RACE',24,78,52,'#fff','left',740);
   const ad=(i,dir)=>()=>{soloSel=i;soloAdj(i,dir);};
   optTile(24,100,720,96,'DISTANCE',D.label,{ph:1,sel:soloSel===0,extra:pb?'PB '+fmt(pb.time):'no PB yet',prev:ad(0,-1),next:ad(0,1)});
-  optTile(24,206,720,96,'FIELD',F.name,{ph:1,sel:soloSel===1,extra:F.sub,prev:ad(1,-1),next:ad(1,1)});
+  optTile(24,206,720,96,'FIELD',F.name,{ph:1,sel:soloSel===1,extra:F.rank?rankSub():F.sub,prev:ad(1,-1),next:ad(1,1)});
   optTile(24,312,720,96,'CAMERA',S.cam?'FIRST PERSON':'SIDE VIEW',{ph:1,sel:soloSel===2,extra:'switch before the gun',prev:ad(2,1),next:ad(2,1)});
-  bigBtn(24,422,720,152,'START RACE',D.label+' · '+F.name.toLowerCase()+' field',true,()=>{soloSel=4;startSolo();});
+  bigBtn(24,422,720,152,'START RACE',D.label+(F.rank?' · against the rankings':' · '+F.name.toLowerCase()+' field'),true,()=>{soloSel=4;startSolo();});
   bigBtn(24,588,250,116,'BACK','',false,()=>{SFX.blip();scene='title';});
   bigBtn(288,588,456,116,'EDIT MY RUNNER',me.trait,false,()=>openEditor('solo'));
   const cx=1012,gy=560,u=250;
@@ -1917,7 +1988,7 @@ function musicKey(id){
   else if(musSel===3){if(save.music.mode!=='synth')save.music.mode='synth';MUS.preview=((MUS.preview!=null?MUS.preview:MUS.song)+1)%SONGS.length;}
   persist();musicApply();SFX.blip();
 }
-function menuAct(i){const it=MENU[i];SFX.blip();if(it.id==='dmr'||it.id==='quick')newRace(it.id);else if(it.id==='solo'){if(save.me.made){scene='solo';soloSel=4;}else openEditor('solo');}else if(it.id==='me')openEditor('title');else if(it.id==='lineup'){scene='lineup';lineSel=2;}else if(it.id==='music'){scene='music';musSel=0;MUS.preview=null;}else if(it.id==='ranks')openRanks(RK.mode,'title');else scene=it.id;}
+function menuAct(i){const it=MENU[i];SFX.blip();if(it.id==='dmr'||it.id==='quick')newRace(it.id);else if(it.id==='solo'){if(save.me.made){scene='solo';soloSel=4;soloPreload();}else openEditor('solo');}else if(it.id==='me')openEditor('title');else if(it.id==='lineup'){scene='lineup';lineSel=2;}else if(it.id==='music'){scene='music';musSel=0;MUS.preview=null;}else if(it.id==='ranks')openRanks(RK.mode,'title');else scene=it.id;}
 function stageBackground(){
   V.ppm=96;V.ax=W*0.5;V.camX=gtime*1.3;
   drawSky();drawStands();drawWall();drawTrack(null);
@@ -2068,7 +2139,7 @@ function renderMenu(){
       ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start: back to your marks.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
       ['DIVE',TX('In the last metres, hold ← and → together to dive: your chest crosses first. Too early and you face-plant short.','In the last metres, hold both thumbs down to dive: your chest crosses first. Too early and you face-plant short.')],
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
-      ['SOLO',TX('INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. C before the gun = first-person camera.','INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. Tap CAMERA before the gun for first person.')],
+      ['SOLO',TX('INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. C before the gun = first person.','INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. CAMERA before the gun.')],
       ['SQUAD','DMR LINEUP subs anyone in for Moeller or reorders the legs. QUALIFYING shows the nationals standards.'],
       ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device.'],
       [TX('MUSIC','PAUSE'),TX('Every race has its own track. N turns music on or off, M mutes everything. Esc pauses.','Tap PAUSE in the top corner to resume, restart, quit or turn the sound off.')],
@@ -2487,7 +2558,7 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__munt={DBG,updateRace,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
+window.__munt={DBG,updateRace,rivTime,parseTag,lookCode,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
 }
 </script>
 </body>
