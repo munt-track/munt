@@ -756,7 +756,7 @@ function newRace(key){
 function resetAthletes(){
   const R=race;R.aths=R.legs.map(mkAth);
   const a=R.aths[0];a.state='ctrl';a.s=-0.3;a.baton=true;a.d=0.5;
-  R.t=0;R.rt=0;R.pf=1;R.started=false;R.loaded=false;R.rec=[0];R.recNext=0.1;R.cur=0;R.passT=[];R.passQ=[];R.streak=0;R.gG=0;R.gPrev=0;
+  R.t=0;R.rt=0;R.pf=1;R.started=false;R.loaded=false;R.relStep=null;R.rec=[0];R.recNext=0.1;R.cur=0;R.passT=[];R.passQ=[];R.streak=0;R.gG=0;R.gPrev=0;
   V.camX=-0.3;
   if(R.rivals){for(const rv of R.rivals){rv.s=-0.3;rv.v=0;rv.ft=null;rv.lat=LANE_LAT[rv.lane];rv.G=Math.random()*2;}R.tr=0;R.pLat=LANE_LAT[0];R.place=null;a.baton=false;}
 }
@@ -903,7 +903,7 @@ function updateRace(dt){
   for(const a of R.aths){if(a.qT>0)a.qT-=dt;}
   if(R.cam&&R.camAuto>0&&!R.started){R.camAuto-=dt;if(R.camAuto<=0){R.camAuto=0;R.cam.tgt=1;}}
   if(R.phase==='marks'){if(R.phaseT>1.3){R.phase='set';R.phaseT=0;R.gunDelay=0.9+Math.random()*1.1;banner('SET',TX('Hold ← and → · release on the gun','Hold both thumbs · lift on the gun'),'#ffd84a',9);SFX.blip();}}
-  else if(R.phase==='set'){if(R.phaseT>=R.gunDelay){R.phase='run';R.t=R.phaseT-R.gunDelay;R.rt=R.t;R.tr=R.t;R.pf=1;R.loaded=held.L&&held.R;R.banner=null;R.flash=1;SFX.gun();crowdLevel=0.17;banner('GO!',R.loaded?TX('Release to drive out','Lift to drive out'):TX('Tap ← or → to start','Tap left or right to start'),'#ffffff',0.7);}}
+  else if(R.phase==='set'){if(R.phaseT>=R.gunDelay){R.phase='run';R.t=R.phaseT-R.gunDelay;R.rt=R.t;R.tr=R.t;R.pf=1;R.loaded=held.L&&held.R;R.relStep={L:held.L,R:held.R};R.banner=null;R.flash=1;SFX.gun();crowdLevel=0.17;banner('GO!',R.loaded?TX('Lift ← and →: a step each','Lift your thumbs: a step each'):TX('Tap ← or → to start','Tap left or right to start'),'#ffffff',0.7);}}
   else if(R.phase==='fs'){if(R.phaseT>1.7)resetStart();}
   let dtR=0;
   if(R.phase==='run'||R.phase==='finish'||R.phase==='dq'){
@@ -1806,7 +1806,7 @@ function overlays(R,c){
 }
 function keyCap(x,y,w,h,label,on,col){rr(x,y,w,h,8);ctx.fillStyle=on?(col||'#fff'):'rgba(255,255,255,0.1)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=on?'rgba(255,255,255,0.9)':'rgba(255,255,255,0.25)';ctx.stroke();text(label,x+w/2,y+h*0.72,h*0.62,on?'#0b0b0c':'rgba(255,255,255,0.7)','center',800);}
 function drawStartKeys(R){
-  const s=R.phase==='marks'?'Get ready…':R.phase==='set'?(held.L&&held.R?TX('Hold… release on the gun','Hold… lift on the gun'):TX('Hold both keys','Hold both thumbs down')):(R.loaded?TX('GO! Release','GO! Lift'):'GO! Tap to start');
+  const s=R.phase==='marks'?'Get ready…':R.phase==='set'?(held.L&&held.R?TX('Hold… release on the gun','Hold… lift on the gun'):TX('Hold both keys','Hold both thumbs down')):(R.loaded?TX('GO! Lift: a step each','GO! Lift: a step each'):'GO! Tap to start');
   if(PHONE()){const y=352;panel(W/2-250,y-16,500,178,0.74);keyCap(W/2-210,y,180,96,'←',held.L,'#ffd84a');keyCap(W/2+30,y,180,96,'→',held.R,'#ffd84a');text(s,W/2,y+144,32,'#ffffff','center',800,false,470);return;}
   const y=372;panel(W/2-150,y-12,300,98,0.7);
   keyCap(W/2-110,y,90,54,'←',held.L,'#ffd84a');keyCap(W/2+20,y,90,54,'→',held.R,'#ffd84a');
@@ -2203,7 +2203,7 @@ function renderMenu(){
       ['ENERGY','Above the cruise line every step burns energy, and faster burns a lot more. Below it, energy comes back.'],
       ['','Gold ▼ on the pace bar: the fastest pace you can hold to the line. Go past it and you run out of steam: a long fade until you ease off.'],
       ['DRAFT','In a race, tuck in right behind a runner: drafting saves 30%. Tap faster to swing out and pass. Then kick.'],
-      ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start: back to your marks.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
+      ['START',TX('On SET, hold ← and → together. On the gun, lift them: each key you lift is a step. Moving early, or under 0.100 s, is a false start.','On SET, hold both thumbs on the screen. On the gun, lift them: each thumb is a step. Lifting early, or under 0.100 s, is a false start.')],
       ['DIVE',TX('In the last metres, hold ← and → together to dive: your chest crosses first. Too early and you face-plant short.','In the last metres, hold both thumbs down to dive: your chest crosses first. Too early and you face-plant short.')],
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
       ['SOLO',TX('INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. C before the gun = first person.','INDIVIDUAL RACE: you race the five people around your time on that distance\'s rankings. CAMERA before the gun.')],
@@ -2226,7 +2226,7 @@ function howtoPhone(){
     ['ENERGY','Fast taps burn it, slow taps save it. Run slow enough and it comes back.'],
     ['GOLD ▼','The fastest pace you can hold to the line. Stay left of it, then kick.'],
     ['DRAFT','Tuck in right behind a runner: 30% less energy.'],
-    ['START','On SET hold both thumbs down. Lift them on the gun.'],
+    ['START','Hold both thumbs on SET. Lift on the gun: a step each.'],
     ['DIVE','At the line, hold both thumbs down to dive through it.'],
     ['BATON','In a relay, swipe up at arm\'s reach to pass the baton.'],
   ];
@@ -2658,7 +2658,10 @@ function onUp(id,ts){
   if(id!=='L'&&id!=='R')return;const was=held[id];held[id]=false;
   if(scene!=='race'||paused||!race)return;const R=race;
   if(R.phase==='set'&&was){falseStart('Moved in the set position');return;}
-  if(R.phase==='run'&&!R.started&&R.loaded&&was)startStep(id,evT(ts));
+  // out of the blocks, lifting a key you held on SET is a step with that leg: the first one starts you, the other is your next step
+  if(R.phase==='run'&&was&&R.relStep&&R.relStep[id]){R.relStep[id]=false;
+    if(!R.started)startStep(id,evT(ts));
+    else{const a=ctrlAth();if(a===R.aths[0]&&a.state==='ctrl'&&a.v<0.85*a.r.vr&&a.s-a.L.start<40)press(id,evRT(ts));}}
 }
 function pause(){paused=true;held.L=held.R=false;}
 function unpause(){paused=false;if(race&&(race.phase==='marks'||race.phase==='set'))resetStart();}
