@@ -164,7 +164,9 @@ const legRate=(r,v)=>v>0.15?beat(r,v):0;   // strides per real second: the tempo
 const vOfBeat=(r,f)=>r.vr*Math.pow(Math.max(0,f-BEAT0)/(r.bth-BEAT0),1/GAM);
 
 // race clock runs PACE x real time once you are away; exchanges and the finish drop into slow motion
-const PACE=3.0,SLOWMO=1.3,FINMO=1.6;
+const PACE=3.0,SLOWMO=1.3,FINMO=1.6,DIVEMO=1.0;
+// the finish-line dive (race seconds, metres): hold both keys inside the last `zone` metres
+const DV={zone:10,air:0.3,reach:0.9,land:0.55,fric:4.5,down:0.6,up:0.5};
 // rhythm windows, as a fraction of the beat
 const QZ={stumble:0.4,rushed:0.65,perf0:0.85,perf1:1.12,good1:1.4,max:1.7};
 const perfZ=r=>[QZ.perf0-0.04*r.perfW,QZ.perf1+0.05*r.perfW];   // a runner's PERFECT band on the beat
@@ -235,6 +237,8 @@ const SFX={
   thud(){if(!aok())return;const t=AU.ctx.currentTime;tone(t,80,0.22,0.5,'sine',34);nz(t,0.16,'lowpass',380,0.5,0.4);},
   buzz(){if(!aok())return;const t=AU.ctx.currentTime;tone(t,138,0.55,0.16,'sawtooth');tone(t,146,0.55,0.16,'sawtooth');},
   blip(){if(!aok())return;tone(AU.ctx.currentTime,660,0.06,0.07,'triangle');},
+  dive(){if(!aok())return;const t=AU.ctx.currentTime;nz(t,0.32,'bandpass',700,0.7,0.45);tone(t,180,0.18,0.12,'sine',90);},
+  slide(){if(!aok())return;const t=AU.ctx.currentTime;nz(t,0.5,'lowpass',520,0.6,0.4);},
   cheer(){if(!aok())return;const t=AU.ctx.currentTime;nz(t,2.2,'bandpass',1100,0.4,0.4);nz(t+0.2,2.4,'bandpass',1800,0.6,0.2);},
 };
 
@@ -454,7 +458,7 @@ function armFK(a,e){const A=a*D2R,B=(a+e)*D2R,ex=Math.sin(A)*UA,ey=-Math.cos(A)*
 
 function drawRunnerSide(r,P,bx,gy,u,alpha,ghost,baton){
   const Lf=legFK(P.hL,P.kL,P.pL),Rf=legFK(P.hR,P.kR,P.pR);
-  const hipH=-Math.min(Lf.low,Rf.low)-(P.drop||0);
+  const hipH=P.hipY!=null?P.hipY:-Math.min(Lf.low,Rf.low)-(P.drop||0);
   const X=v=>bx+v*u,Y=v=>gy-v*u;
   const lam=P.lean*D2R,ux=Math.sin(lam),uy=Math.cos(lam),nx=Math.cos(lam),ny=-Math.sin(lam);
   const pt=(a,b)=>[X(ux*a+nx*b),Y(hipH+uy*a+ny*b)];
@@ -675,10 +679,10 @@ function drawRunnerFront(r,cx,gy,u,t){
 let scene='title',paused=false,frameStamp=0,gtime=0,race=null,results=null,menuSel=0,pracSel=0,toast=null,touchUsed=matchMedia('(pointer: coarse)').matches,hits=[];
 const TX=(keys,touch)=>touchUsed?touch:keys;   // the same hint, for keys or for thumbs
 const PHONE=()=>touchUsed&&SC<0.8;               // a phone held sideways: fewer, bigger things on screen
-const held={L:false,R:false};
+const held={L:false,R:false},heldT={L:-9,R:-9};   // heldT: real race time each key went down
 const DBG={timeScale:1,bot:null};
 
-function mkAth(L){return {L,r:L.r,s:L.start-7,v:0,E:1,B:1,G:0.6,off:0,steps:0,lastKey:null,tLast:0,tLastR:0,lastDt:0,lock:0,stT:0,fallT:0,state:'hidden',d:1.15,baton:false,alpha:1,econ:1,econS:1,draft:false,reach:0,reachFwd:false,coolT:0,q:null,qT:0,qR:null};}
+function mkAth(L){return {L,r:L.r,s:L.start-7,v:0,E:1,B:1,G:0.6,off:0,steps:0,lastKey:null,tLast:0,tLastR:0,lastDt:0,lock:0,stT:0,fallT:0,state:'hidden',d:1.15,baton:false,alpha:1,econ:1,econS:1,draft:false,reach:0,reachFwd:false,coolT:0,q:null,qT:0,qR:null,dive:null,wfT:null,redrive:false,chV:0};}
 function newRace(key){
   const m=modeDef(key),legs=[];let acc=0;
   m.legs.forEach((ri,i)=>{legs.push({i,ri,r:ri<0?m.runner:RUN[ri],dist:m.dists[i],start:acc,end:acc+m.dists[i]});acc+=m.dists[i];});
@@ -739,17 +743,40 @@ function footLock(a,k,t){
   const ph=mod((a.G+a.off)/2,1),want=k==='L'?0:0.5;let d=2*(mod(want-ph+0.5,1)-0.5);if(d<-0.6)d+=2;
   a.gA=a.G+d;a.gAt=t;
 }
+// THE DIVE: hold ← and → together in the last metres. Your chest is what crosses the line, and a dive throws it
+// forward, so a dive timed to land on the line beats running through it. Go too early and you hit the track short.
+function diveOK(a){const R=race;return R.phase==='run'&&R.started&&a.state==='ctrl'&&!a.dive&&a.fallT<=0&&a.lock<=0&&R.cur===R.aths.length-1&&R.total-a.s<=DV.zone&&a.v>2;}
+function startDive(a){
+  const R=race;a.dive={t:0,T:0,t0:R.t,s0:a.s,v0:a.v,ph:'air',reach:0,imp:0};a.wfT=null;a.q=null;a.qT=0;a.chV=a.v;
+  R.stats.dive=R.stats.dive||'dive';SFX.dive();addMsg('DIVE!','#ffd84a');
+}
+function diveStep(a,h){
+  const R=race,d=a.dive,c0=a.s+d.reach;d.t+=h;d.T+=h;d.imp=Math.max(0,d.imp-h*4);
+  if(d.ph==='air'){const u=clamp(d.t/DV.air,0,1);a.v=d.v0*(1-0.1*u);d.reach=DV.reach*Math.sin(u*Math.PI/2);
+    if(u>=1){d.ph='slide';d.t=0;a.v*=DV.land;d.imp=1;SFX.thud();SFX.slide();R.shake=Math.max(R.shake,0.7);}}
+  else if(d.ph==='slide'){a.v=Math.max(0,a.v-DV.fric*h);if(a.v<=0.02){a.v=0;d.ph='down';d.t=0;
+    if(a.state==='ctrl'){R.stats.dive='plant';addMsg('FACE PLANT! Dived too early','#ff5a4f');}}}
+  else if(d.ph==='down'){if(a.state==='ctrl'&&d.t>=DV.down){d.ph='up';d.t=0;}}
+  else if(d.ph==='up'){d.reach=DV.reach*(1-clamp(d.t/DV.up,0,1));
+    if(d.t>=DV.up){a.dive=null;a.v=1.4;a.redrive=true;a.lastKey=null;a.lastDt=0;a.tLastR=R.rt;a.gA=null;a.B=1;addMsg('GET UP! Drive to the line','#ffffff');return;}}
+  a.s+=a.v*h;a.chV=h>0?(a.s+d.reach-c0)/h:a.v;
+}
+// how far into the dive the body is: 0 running, 1 flat out
+function diveK(a){const d=a.dive;if(!d)return 0;return d.ph==='air'?sstep(0,0.7,d.t/DV.air):d.ph==='up'?1-sstep(0,1,d.t/DV.up):1;}
 function press(k,t){
   // t = real time of the tap. Tempo is speed: tap faster to run faster, on the beat to hold it.
   const R=race,a=ctrlAth();
-  if(a.state!=='ctrl'||a.lock>0||a.fallT>0)return;
-  const r=a.r;
+  if(a.state!=='ctrl'||a.lock>0||a.fallT>0||a.dive)return;
+  const r=a.r,o=k==='L'?'R':'L';
+  // the other key went down a moment ago and is still held: that's both at once, a dive
+  if(held[o]&&t-heldT[o]<0.07&&diveOK(a)){startDive(a);return;}
   if(a.lastKey===null){a.lastKey=k;a.tLastR=t;a.lastDt=0;SFX.step(k);return;}
-  if(k===a.lastKey){stumble(a,'WRONG FOOT!');return;}
-  const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T,drive=a.v<0.85*r.vr&&a.s-a.L.start<40;
+  // near the line a bad step may be the first half of a dive: hold the stumble back for a moment
+  if(k===a.lastKey){if(diveOK(a)){a.wfT=t;a.wfWhy='WRONG FOOT!';return;}stumble(a,'WRONG FOOT!');return;}
+  const dt=Math.max(0.02,t-a.tLastR),T=1/beat(r,a.v),q=dt/T,drive=a.v<0.85*r.vr&&(a.s-a.L.start<40||a.redrive);
   footLock(a,k,t);
   a.lastKey=k;a.steps++;a.tLastR=t;a.tLast=R.t;R.stats.steps++;a.qR=q;
-  if(q<QZ.stumble&&a.v>3&&!drive){stumble(a,'TOO FAST!');return;}
+  if(q<QZ.stumble&&a.v>3&&!drive){if(diveOK(a)){a.wfT=t;a.wfWhy='TOO FAST!';return;}stumble(a,'TOO FAST!');return;}
   let Q,push;
   if(drive&&q<perfZ(r)[0]){Q='DRIVE';push=DRIVE_PUSH;a.econ=1.0;R.stats.good++;a.drove=true;}   // out of the blocks: pump as fast as you like
   else if(q<QZ.rushed){Q='RUSHED';push=0.6;a.B-=0.14;a.econ=1.15;R.stats.rushed++;}
@@ -797,6 +824,7 @@ function paceTarget(R){
   if(R.phase!=='run'||!R.started)return 1;
   const A=R.aths,c=A[R.cur];
   if(R.cur<A.length-1){const rc=A[R.cur+1];if((rc.state==='wait'||rc.state==='go')&&rc.s-c.s<16)return SLOWMO;}
+  if(R.cur===A.length-1&&c.dive&&(c.dive.ph==='air'||c.dive.ph==='slide'))return DIVEMO;
   if(R.cur===A.length-1&&R.total-c.s<9)return FINMO;
   return PACE;
 }
@@ -848,12 +876,15 @@ function sim(h,hr){
   while(R.t>=R.recNext){R.rec.push(Math.round(Math.max(0,c.s)*100)/100);R.recNext+=0.1;}
   const L=c.L,togo=Math.ceil((L.end-c.s-0.01)/LAP);
   if(L.dist>=799&&togo===1&&!R.bells[L.i]){R.bells[L.i]=true;SFX.bell();addMsg('BELL: LAST LAP','#ffd84a');crowdLevel=0.24;}
-  if(R.cur===A.length-1&&c.s>=R.total)finish(c);
+  if(R.cur===A.length-1&&c.s+(c.dive?c.dive.reach:0)>=R.total)finish(c);
 }
 function moveCtrl(a,h,hr){
   // h = race seconds (distance, energy), hr = real seconds (rhythm, lockouts, animations)
   const R=race,r=a.r;
   a.lock=Math.max(0,a.lock-hr);a.stT=Math.max(0,a.stT-hr);a.fallT=Math.max(0,a.fallT-hr);a.reach=Math.max(0,a.reach-hr*3);
+  if(a.dive){diveStep(a,h);return;}
+  if(a.wfT!=null&&R.rt-a.wfT>0.08){a.wfT=null;stumble(a,a.wfWhy||'WRONG FOOT!');}
+  if(held.L&&held.R&&R.rt-Math.max(heldT.L,heldT.R)>=0.15&&diveOK(a)){startDive(a);diveStep(a,h);return;}
   const T=1/beat(r,a.v),since=R.rt-a.tLastR;
   if(a.fallT>0)a.v=Math.max(0,a.v-3*hr);
   else if(since>1.45*T)a.v=Math.max(0,a.v-(0.7+0.12*a.v)*h);
@@ -879,13 +910,15 @@ function aiStep(a,i,h,hr){
     }
     a.reach=gap<4.5?Math.min(1,a.reach+h*4):Math.max(0,a.reach-h*4);a.reachFwd=false;
   }else if(a.state==='cool'){
-    a.coolT+=h;a.v=Math.max(0,a.v-2.4*h);a.s+=a.v*h;a.reach=Math.max(0,a.reach-h*3);
+    a.coolT+=h;if(a.dive)diveStep(a,h);else{a.v=Math.max(0,a.v-2.4*h);a.s+=a.v*h;}a.reach=Math.max(0,a.reach-h*3);
     if(!a.keepVis){a.d=lerp(a.d,1.9,Math.min(1,h*0.8));a.alpha=clamp(1-(a.coolT-1.2)/1.2,0,1);if(a.alpha<=0)a.state='gone';}
   }
-  a.G+=hr*legRate(a.r,a.v);
+  if(!a.dive)a.G+=hr*legRate(a.r,a.v);
 }
 function finish(c){
-  const R=race,ft=R.t-(c.s-R.total)/Math.max(c.v,0.1);
+  const R=race,d=c.dive,ft=d?R.t-(c.s+d.reach-R.total)/Math.max(c.chV||c.v,0.1):R.t-(c.s-R.total)/Math.max(c.v,0.1);
+  if(d){const gain=(R.total-d.s0)/Math.max(d.v0,0.1)-(ft-d.t0);R.stats.dive=gain;
+    addMsg(gain>=0.03?'GREAT DIVE! +'+gain.toFixed(2)+' s':gain>=0?'DIVE +'+gain.toFixed(2)+' s':'EARLY DIVE '+gain.toFixed(2)+' s',gain>=0.03?'#7dff9a':gain>=0?'#ffffff':'#ffb46b');}
   R.finishT=ft;R.passT.push(ft);R.phase='finish';R.phaseT=0;c.state='cool';c.coolT=0;c.keepVis=true;R.rec.push(Math.round(R.total*100)/100);
   SFX.cheer();crowdLevel=0.38;
   const splits=R.legs.map((L,i)=>R.passT[i]-(i?R.passT[i-1]:0));R.splits=splits;
@@ -933,7 +966,20 @@ function poseOf(a){
   if(a.stT>0){const s=Math.sin(Math.PI*a.stT/0.45);P.lean+=28*s;P.aL+=Math.sin(gtime*30)*60*s;P.aR-=Math.sin(gtime*27)*60*s;}
   if(a.fallT>0){const s=Math.sin(Math.PI*(1-a.fallT));P.lean+=62*s;P.drop=0.42*s;P.aL=lerp(P.aL,85,s);P.aR=lerp(P.aR,80,s);P.eL*=1-s;P.eR*=1-s;P.kL=lerp(P.kL,95,s);P.kR=lerp(P.kR,70,s);}
   if(a.reach>0){const tgt=a.reachFwd?72:-78;P.aL=lerp(P.aL,tgt,a.reach);P.eL=lerp(P.eL,6,a.reach);}
+  if(a.dive)divePose(a,P);
   return P;
+}
+// superman: arms out past the head, body flat, legs trailing. Height comes from the dive, not the feet.
+const DPOSE={hL:-60,kL:30,pL:55,hR:-78,kR:12,pR:62,aL:62,eL:6,aR:52,eR:12,lean:86,head:24};
+function divePose(a,P){
+  const d=a.dive,k=diveK(a),Lf=legFK(P.hL,P.kL,P.pL),Rf=legFK(P.hR,P.kR,P.pR),hip0=-Math.min(Lf.low,Rf.low)-(P.drop||0);
+  for(const key in DPOSE)P[key]=lerp(P[key]||0,DPOSE[key],k);
+  const flat=0.2+0.05*d.imp*Math.abs(Math.sin(d.imp*8));
+  if(d.ph==='air'){const u=clamp(d.t/DV.air,0,1);P.hipY=lerp(hip0,0.2,u*u)+0.16*Math.sin(Math.PI*u);P.lean+=4*u;}
+  else{P.hipY=lerp(hip0,flat,k);P.lean+=4*d.imp;
+    if(d.ph==='down'&&a.state==='ctrl')P.head=lerp(P.head,0,clamp(d.t/0.3,0,1));   // face in the track
+    if(a.state==='cool'&&d.ph==='down')P.head+=10*clamp(d.t/0.6,0,1);}             // over the line: head up
+  P.drop=0;
 }
 
 /* ---------------- individual race: kits, distances, rivals ---------------- */
@@ -1137,8 +1183,12 @@ function fpPose(R){
   const a=ctrlAth(),C=R.cam,p=pOf(a.s),O=ovalAt(p,R.pLat),g=gh(p,R.pLat);
   const vis=Math.min(1,a.v/3)/Math.max(1,R.pf*0.7),ph=Math.PI*a.G,bob=0.045*Math.abs(Math.sin(ph))*vis,sway=0.03*Math.sin(ph)*vis;
   const rx=Math.sin(C.yaw),rz=-Math.cos(C.yaw),spd=a.v*R.pf,hf=(37+10*clamp((spd-8)/16,0,1))*D2R;
-  return {x:O.x+rx*sway,y:g+lerp(1.66,0.8,C.cf)+bob,z:O.z+rz*sway,yaw:C.yaw,pitch:lerp(0.05,0.3,C.cf)+0.015*Math.sin(2*ph)*vis,
-    roll:C.roll+0.012*Math.sin(ph)*vis,F:(W/2)/Math.tan(hf),cy:H/2};
+  let y=g+lerp(1.66,0.8,C.cf)+bob,pitch=lerp(0.05,0.3,C.cf)+0.015*Math.sin(2*ph)*vis,roll=C.roll+0.012*Math.sin(ph)*vis,fw=0;
+  if(a.dive){const d=a.dive,k=diveK(a),P=poseOf(a),u=clamp(d.t/DV.air,0,1),air=d.ph==='air';
+    y=lerp(y,g+P.hipY+0.13,air?sstep(0,1,u):k);fw=d.reach*0.85;
+    pitch=lerp(pitch,air?0.04+0.3*Math.sin(Math.PI*u):-0.06+0.02*d.imp,air?u:k);
+    roll+=(air?0.05*Math.sin(Math.PI*u):0)+0.04*d.imp*Math.sin(d.imp*22);}
+  return {x:O.x+rx*sway+O.hx*fw,y,z:O.z+rz*sway+O.hz*fw,yaw:C.yaw,pitch,roll,F:(W/2)/Math.tan(hf),cy:H/2};
 }
 function camPose(R,b){
   const E=fpPose(R);if(b>=1){E.w=1;E.D=0;return E;}
@@ -1187,7 +1237,7 @@ function crossLine(C,p,w,col){const Q=[];for(const [dp,l] of [[-w,0],[w,0],[w,TR
 
 // a runner seen from behind (or from the front): legs and arms from the same stride as the side view
 function drawRunnerBack(r,P,bx,gy,u,alpha,front){
-  const Lf=legFK(P.hL,P.kL,P.pL),Rf=legFK(P.hR,P.kR,P.pR),hipH=-Math.min(Lf.low,Rf.low)-(P.drop||0);
+  const Lf=legFK(P.hL,P.kL,P.pL),Rf=legFK(P.hR,P.kR,P.pR),hipH=P.hipY!=null?P.hipY:-Math.min(Lf.low,Rf.low)-(P.drop||0);
   const X=v=>bx+v*u,Y=v=>gy-v*u,OUT='rgba(12,10,22,0.92)',o=Math.max(1,u*0.016),sk=r.skin,kit=r.kit||RED;
   const lam=P.lean*D2R,sh=hipH+TOR*Math.cos(lam)-0.02,sL=front?1:-1;
   const seg=(x1,y1,x2,y2,w,c,cap='round')=>{ctx.lineCap=cap;ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
@@ -1231,11 +1281,11 @@ function drawRunnerBack(r,P,bx,gy,u,alpha,front){
   ctx.restore();
 }
 function drawFPArms(R,alpha){
-  const a=ctrlAth(),r=a.r,P=poseOf(a),OUT='rgba(12,10,22,0.95)',sk=r.skin;
+  const a=ctrlAth(),r=a.r,P=poseOf(a),OUT='rgba(12,10,22,0.95)',sk=r.skin,dk=diveK(a);
   ctx.save();ctx.globalAlpha=alpha;ctx.lineJoin='round';ctx.lineCap='round';
   for(const s of [-1,1]){
     const F=armFK((s<0?P.aL:P.aR)+P.lean*0.45,s<0?P.eL:P.eR),k=clamp((F.hx-0.1)/0.3,0,1);if(k<0.03)continue;
-    const kk=ease(k),hx=W/2+s*(350-120*kk),hy=H+96-330*kk,ex=W/2+s*(620-20*kk),ey=H+250-60*kk;
+    const kk=ease(k),hx=W/2+s*(350-120*kk-95*dk),hy=H+96-330*kk-60*dk,ex=W/2+s*(620-20*kk-80*dk),ey=H+250-60*kk-40*dk;
     const ang=Math.atan2(hy-ey,hx-ex),dx=Math.cos(ang),dy=Math.sin(ang),nx=-dy,ny=dx,wx=hx-dx*30,wy=hy-dy*30;
     const fore=(w0,w1,t,col)=>{const x1=lerp(ex,wx,t),y1=lerp(ey,wy,t),w=lerp(w0,w1,t);ctx.beginPath();ctx.moveTo(ex+nx*w0,ey+ny*w0);ctx.lineTo(x1+nx*w,y1+ny*w);ctx.lineTo(x1-nx*w,y1-ny*w);ctx.lineTo(ex-nx*w0,ey-ny*w0);ctx.closePath();
       ctx.fillStyle=col;ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=OUT;ctx.stroke();};
@@ -1635,6 +1685,14 @@ function drawPause(){
   text('Tap anywhere else to resume',W/2,ph?500:446,ph?30:20,'#a9a9b2','center',700);
 }
 function bar(x,y,w,h,f,col){rr(x,y,w,h,h/2);ctx.fillStyle='rgba(255,255,255,0.1)';ctx.fill();if(f>0.002){rr(x,y,Math.max(h,w*clamp(f,0,1)),h,h/2);ctx.fillStyle=col;ctx.fill();}}
+// close to the line, say how to dive (from 10 m out; the best dive starts about 3 m out)
+function diveZone(R,c){return R.phase==="run"&&R.started&&c.state==="ctrl"&&!c.dive&&R.cur===R.aths.length-1&&R.total-c.s<=DV.zone;}
+function diveCall(R,c,y,sz){
+  if(!diveZone(R,c))return;
+  const t=TX('HOLD ← + → TO DIVE','HOLD BOTH THUMBS TO DIVE'),pul=1+0.06*Math.sin(gtime*14);
+  ctx.save();ctx.translate(W/2,y);ctx.scale(pul,pul);font(sz,800,true);ctx.textAlign='center';ctx.lineWidth=7;ctx.strokeStyle='rgba(6,6,8,0.85)';
+  ctx.strokeText(t,0,0);ctx.fillStyle=held.L||held.R?'#ffffff':'#ffd84a';ctx.fillText(t,0,0);ctx.restore();
+}
 function drawHUD(R){
   if(PHONE()){hudPhone(R);return;}
   const c=ctrlAth(),L=c.L,r=c.r,pre=R.phase==='marks'||R.phase==='set'||R.phase==='fs'||R.phase==='intro';
@@ -1666,6 +1724,7 @@ function drawHUD(R){
     if(tg!=null){const d=(R.phase==='finish'?R.finishT:R.t)-tg;text((d<=0?'PB −':'PB +')+Math.abs(d).toFixed(2),W/2,94,34,d<=0?'#7dff9a':'#ff8a7a','center',800,true);}
   }else if(!R.ghost&&!pre)text(R.rivals?'No PB at this distance yet':'No PB yet: set the ghost',W/2,90,19,'rgba(255,255,255,0.6)','center',700);
   if(R.cur<R.aths.length-1&&R.phase==='run'){const dd=R.legs[R.cur+1].start-10-c.s;if(dd<90&&dd>-20)text(dd>0?`EXCHANGE ZONE IN ${Math.ceil(dd)} m · ${TX('press ↑','swipe up')} at arm's reach`:TX(`IN THE ZONE · pass to ${R.legs[R.cur+1].r.name} with ↑`,`IN THE ZONE · swipe up to pass to ${R.legs[R.cur+1].r.name}`),W/2,128,22,'#ffd84a','center',800);}
+  diveCall(R,c,150,30);
   // minimap
   panel(870,12,396,150,0.9);
   drawMiniMap(R,c,980,88);
@@ -1689,7 +1748,7 @@ function drawHUD(R){
   keyCap(350,by+9,58,48,'←',run&&(exp==='L'||exp===null),'#ffffff');keyCap(872,by+9,58,48,'→',run&&(exp==='R'||exp===null),'#ffffff');
   const mx=430,mw=420;
   meter(R,c,mx,by+30,mw,16,run);
-  if(!meterQ(R,c,mx+mw/2,by+22,20))text(run?'tap at the centre to hold your pace':'',mx+mw/2,by+22,15,'rgba(255,255,255,0.55)','center',700,false,mw);
+  if(!meterQ(R,c,mx+mw/2,by+22,20))text(run&&diveZone(R,c)?'hold ← and → together to dive':run?'tap at the centre to hold your pace':'',mx+mw/2,by+22,15,run&&diveZone(R,c)?'#ffd84a':'rgba(255,255,255,0.55)','center',700,false,mw);
   {const cx=mx+mw/QZ.max;text('◀ faster',cx-mw*0.13,by+61,12,'#ffb46b','right',800);text('slower ▶',cx+mw*0.13,by+61,12,'#7fd0ff','left',800);}
   // speed and the pace bar
   panel(958,by-34,308,100);
@@ -1770,6 +1829,7 @@ function hudPhone(R){
   if(R.ghost&&R.started&&!pre){const tg=ghostTimeAt(c.s);if(tg!=null){const d=clock-tg;text((d<=0?'PB −':'PB +')+Math.abs(d).toFixed(2),685,70,40,d<=0?'#7dff9a':'#ff8a7a','center',800,true);}}
   if(R.cur<R.aths.length-1&&R.phase==='run'){const dd=R.legs[R.cur+1].start-10-c.s;if(dd<90&&dd>-20){ctx.save();font(34,800,true);ctx.textAlign='center';ctx.lineWidth=7;ctx.strokeStyle='rgba(6,6,8,0.85)';
     const t=dd>0?`EXCHANGE ZONE IN ${Math.ceil(dd)} m`:'SWIPE UP TO PASS';ctx.strokeText(t,W/2,150);ctx.fillStyle='#ffd84a';ctx.fillText(t,W/2,150);ctx.restore();}}
+  diveCall(R,c,160,40);
   const by=596,EF=energyAhead(R,c),run=R.started&&c.state==='ctrl'&&R.phase==='run';
   panel(14,by,476,112,0.88);
   energyLine(R,c,EF,30,by+36,474,27);
@@ -1999,13 +2059,14 @@ function renderMenu(){
       ['','Gold ▼ on the pace bar: the fastest pace you can hold to the line. Hit empty and you TIE UP for a while.'],
       ['DRAFT','In a race, tuck in right behind a runner: drafting saves 30%. Tap faster to swing out and pass. Then kick.'],
       ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start: back to your marks.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
+      ['DIVE',TX('In the last metres, hold ← and → together to dive: your chest crosses first. Too early and you face-plant short.','In the last metres, hold both thumbs down to dive: your chest crosses first. Too early and you face-plant short.')],
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
       ['SOLO',TX('INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. C before the gun = first-person camera.','INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. Tap CAMERA before the gun for first person.')],
       ['SQUAD','DMR LINEUP subs anyone in for Moeller or reorders the legs. QUALIFYING shows the nationals standards.'],
       ['RANKINGS','Type a name once and your best time in every race goes on a board that everyone sees, on any device.'],
       [TX('MUSIC','PAUSE'),TX('Every race has its own track. N turns music on or off, M mutes everything. Esc pauses.','Tap PAUSE in the top corner to resume, restart, quit or turn the sound off.')],
     ];
-    rows.forEach((r,i)=>{const y=144+i*39;if(r[0])text(r[0],84,y,22,'#ffd84a','left',800);text(r[1],200,y,21,'#ffffff','left',600,false,W-300);});
+    rows.forEach((r,i)=>{const y=142+i*36.5;if(r[0])text(r[0],84,y,22,'#ffd84a','left',800);text(r[1],200,y,21,'#ffffff','left',600,false,W-300);});
     text(TX('Press Enter or Esc to go back','Tap anywhere to go back   ·   Full screen on iPhone: Share, then Add to Home Screen'),W/2,H-58,20,'#a9a9b2','center',700);
     }
     hits.push({x:0,y:0,w:W,h:H,fn:()=>{scene='title';}});
@@ -2021,9 +2082,10 @@ function howtoPhone(){
     ['GOLD ▼','The fastest pace you can hold to the line. Stay left of it, then kick.'],
     ['DRAFT','Tuck in right behind a runner: 30% less energy.'],
     ['START','On SET hold both thumbs down. Lift them on the gun.'],
+    ['DIVE','At the line, hold both thumbs down to dive through it.'],
     ['BATON','In a relay, swipe up at arm\'s reach to pass the baton.'],
   ];
-  rows.forEach((r,i)=>{const y=152+i*68;text(r[0],52,y,30,'#ffd84a','left',800,true);text(r[1],216,y,30,'#fff','left',700,false,W-280);});
+  rows.forEach((r,i)=>{const y=148+i*62;text(r[0],52,y,30,'#ffd84a','left',800,true);text(r[1],216,y,30,'#fff','left',700,false,W-280);});
   text('Tap anywhere to go back',W/2,H-44,26,'#a9a9b2','center',700);
 }
 // the standards ladder with your time slotted in
@@ -2337,7 +2399,7 @@ function onDown(id,ts){
   if(id==='ESC'){if(R.phase==='run'||R.phase==='marks'||R.phase==='set')pause();return;}
   if(id==='RESTART'){newRace(R.key);return;}
   if(id==='OK'&&(R.phase==='finish'||R.phase==='dq')){toResults();return;}
-  if(id==='L'||id==='R'){held[id]=true;if(R.phase==='run'){if(!R.started){if(!R.loaded)startStep(id,evT(ts));}else press(id,evRT(ts));}}
+  if(id==='L'||id==='R'){held[id]=true;heldT[id]=evRT(ts);if(R.phase==='run'){if(!R.started){if(!R.loaded)startStep(id,evT(ts));}else press(id,evRT(ts));}}
   else if(id==='U')passBaton(ts);
 }
 function onUp(id,ts){
@@ -2418,7 +2480,7 @@ function frame(ts){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__munt={DBG,updateRace,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
+window.__munt={DBG,updateRace,startDive,diveOK,DV,held,heldT,paceGuide,eRate,XE,TIE,set DRIVE_PUSH(v){DRIVE_PUSH=v;},get race(){return race;},get scene(){return scene;},get results(){return results;},newRace,press,passBaton,startStep,cad,beat,QZ,PACE,get RUN(){return RUN;},ROSTER,STANDARDS,setTeam,get save(){return save;},setScene:s=>{scene=s;},MUS,SONGS,get AU(){return AU;},RK,RB,boardOf,postPB,loadBoard,rankResults,askName,toResults,Q3,camToggle,startSolo,toLine,soloKey,mkSolo,SOLO_D,KITS,FIELDS,camPose,get G3(){return G3;},openEditor,edKey,get ED(){return ED;},meRunner,meAth,PHONE,STRENGTHS,energyAhead};
 }
 </script>
 </body>
