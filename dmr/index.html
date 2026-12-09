@@ -169,7 +169,7 @@ const vOfBeat=(r,f)=>r.vr*Math.pow(Math.max(0,f-BEAT0)/(r.bth-BEAT0),1/GAM);
 // race clock runs PACE x real time once you are away; exchanges and the finish drop into slow motion
 const PACE=3.0,SLOWMO=1.3,FINMO=1.6,DIVEMO=1.0;
 // the finish-line dive (race seconds, metres): hold both keys inside the last `zone` metres
-const DV={zone:14,air:0.55,drag:0.06,reach:0.9,land:0.55,fric:4.5,down:0.6,up:0.5};
+const DV={zone:11,air:0.55,drag:0.06,reach:0.9,land:0.55,fric:4.5,down:0.6,up:0.5};
 // rhythm windows, as a fraction of the beat
 const QZ={stumble:0.4,rushed:0.65,perf0:0.85,perf1:1.12,good1:1.4,max:1.7};
 const perfZ=r=>[QZ.perf0-0.04*r.perfW,QZ.perf1+0.05*r.perfW];   // a runner's PERFECT band on the beat
@@ -748,7 +748,7 @@ function footLock(a,k,t){
 }
 // THE DIVE: hold ← and → together in the last metres. Your chest is what crosses the line, and a dive throws it
 // forward, so a dive timed to land on the line beats running through it. Go too early and you hit the track short.
-function diveOK(a){const R=race;return R.phase==='run'&&R.started&&a.state==='ctrl'&&!a.dive&&a.fallT<=0&&a.lock<=0&&R.cur===R.aths.length-1&&R.total-a.s<=DV.zone&&a.v>2;}
+function diveOK(a){const R=race;return R.phase==='run'&&R.started&&a.state==='ctrl'&&!a.dive&&a.fallT<=0&&R.cur===R.aths.length-1&&R.total-a.s<=DV.zone&&a.v>1;}
 function startDive(a){
   const R=race;a.dive={t:0,T:0,t0:R.t,s0:a.s,v0:a.v,ph:'air',reach:0,imp:0};a.wfT=null;a.q=null;a.qT=0;a.chV=a.v;
   R.stats.dive=R.stats.dive||'dive';SFX.dive();addMsg('DIVE!','#ffd84a');
@@ -769,10 +769,11 @@ function diveK(a){const d=a.dive;if(!d)return 0;return d.ph==='air'?sstep(0,0.7,
 function press(k,t){
   // t = real time of the tap. Tempo is speed: tap faster to run faster, on the beat to hold it.
   const R=race,a=ctrlAth();
-  if(a.state!=='ctrl'||a.lock>0||a.fallT>0||a.dive)return;
+  if(a.state!=='ctrl'||a.dive)return;
   const r=a.r,o=k==='L'?'R':'L';
-  // the other key went down a moment ago and is still held: that's both at once, a dive
-  if(held[o]&&t-heldT[o]<0.07&&diveOK(a)){startDive(a);return;}
+  // the other key is still down: both at once near the line is a dive, whatever order they went down in
+  if(held[o]&&diveOK(a)){startDive(a);return;}
+  if(a.lock>0||a.fallT>0)return;
   if(a.lastKey===null){a.lastKey=k;a.tLastR=t;a.lastDt=0;SFX.step(k);return;}
   // near the line a bad step may be the first half of a dive: hold the stumble back for a moment
   if(k===a.lastKey){if(diveOK(a)){a.wfT=t;a.wfWhy='WRONG FOOT!';return;}stumble(a,'WRONG FOOT!');return;}
@@ -886,8 +887,11 @@ function moveCtrl(a,h,hr){
   const R=race,r=a.r;
   a.lock=Math.max(0,a.lock-hr);a.stT=Math.max(0,a.stT-hr);a.fallT=Math.max(0,a.fallT-hr);a.reach=Math.max(0,a.reach-hr*3);
   if(a.dive){diveStep(a,h);return;}
-  if(a.wfT!=null&&R.rt-a.wfT>0.08){a.wfT=null;stumble(a,a.wfWhy||'WRONG FOOT!');}
-  if(held.L&&held.R&&R.rt-Math.max(heldT.L,heldT.R)>=0.15&&diveOK(a)){startDive(a);diveStep(a,h);return;}
+  // both held (also: held since before the zone): dive. Held too far out: say where the zone starts
+  if(held.L&&held.R){if(diveOK(a)){startDive(a);diveStep(a,h);return;}
+    if(!a.nag&&R.cur===R.aths.length-1&&R.total-a.s>DV.zone&&R.total-a.s<60){a.nag=true;addMsg('TOO FAR OUT · DIVE IN THE LAST '+DV.zone+' m','#ffd84a');}}
+  else a.nag=false;
+  if(a.wfT!=null&&R.rt-a.wfT>0.25){a.wfT=null;stumble(a,a.wfWhy||'WRONG FOOT!');}
   const T=1/beat(r,a.v),since=R.rt-a.tLastR;
   if(a.fallT>0)a.v=Math.max(0,a.v-3*hr);
   else if(since>1.45*T)a.v=Math.max(0,a.v-(0.7+0.12*a.v)*h);
@@ -920,7 +924,7 @@ function aiStep(a,i,h,hr){
 }
 function finish(c){
   const R=race,d=c.dive,ft=d?R.t-(c.s+d.reach-R.total)/Math.max(c.chV||c.v,0.1):R.t-(c.s-R.total)/Math.max(c.v,0.1);
-  if(d){const gain=(R.total-d.s0)/Math.max(d.v0,0.1)-(ft-d.t0);R.stats.dive=gain;
+  if(d&&d.v0>0.6*c.r.vth){const gain=(R.total-d.s0)/Math.max(d.v0,0.1)-(ft-d.t0);R.stats.dive=gain;   // what the dive gained over running on at that speed
     addMsg(gain>=0.03?'GREAT DIVE! +'+gain.toFixed(2)+' s':gain>=0?'DIVE +'+gain.toFixed(2)+' s':'EARLY DIVE '+gain.toFixed(2)+' s',gain>=0.03?'#7dff9a':gain>=0?'#ffffff':'#ffb46b');}
   R.finishT=ft;R.passT.push(ft);R.phase='finish';R.phaseT=0;c.state='cool';c.coolT=0;c.keepVis=true;R.rec.push(Math.round(R.total*100)/100);
   SFX.cheer();crowdLevel=0.38;
