@@ -699,7 +699,7 @@ function resetAthletes(){
   V.camX=-0.3;
   if(R.rivals){for(const rv of R.rivals){rv.s=-0.3;rv.v=0;rv.ft=null;rv.lat=LANE_LAT[rv.lane];rv.G=Math.random()*2;}R.tr=0;R.pLat=LANE_LAT[0];R.place=null;a.baton=false;}
 }
-function resetStart(){const R=race;R.phase='marks';R.phaseT=0;resetAthletes();banner('ON YOUR MARKS',R.fs?'Careful: one more false start is a DQ':'','#ffffff',1.3);}
+function resetStart(){const R=race;R.phase='marks';R.phaseT=0;resetAthletes();banner('ON YOUR MARKS',R.fs?'Wait for the gun':'','#ffffff',1.3);}
 function banner(t,sub,color,dur){race.banner={text:t,sub,color,t:0,dur};}
 function addMsg(t,color){race.msgs.push({text:t,color:color||'#fff',t:0,dur:1.2});if(race.msgs.length>3)race.msgs.shift();}
 function ctrlAth(){return race.aths[race.cur];}
@@ -709,7 +709,7 @@ function evRT(ts){return race.rt+evLag(ts);}        // real time (the beat lives
 
 function falseStart(why){
   const R=race;R.fs++;SFX.gun();SFX.buzz();R.phase='fs';R.phaseT=0;R.started=false;
-  banner('FALSE START',R.fs>=2?'Second false start: disqualified':why,'#ff5a4f',1.7);
+  banner('FALSE START',why,'#ff5a4f',1.7);
 }
 function dq(why){
   const R=race;if(R.phase==='dq')return;R.phase='dq';R.phaseT=0;R.dqWhy=why;SFX.buzz();crowdLevel=0.05;
@@ -803,7 +803,7 @@ function updateRace(dt){
   if(R.cam&&R.camAuto>0&&!R.started){R.camAuto-=dt;if(R.camAuto<=0){R.camAuto=0;R.cam.tgt=1;}}
   if(R.phase==='marks'){if(R.phaseT>1.3){R.phase='set';R.phaseT=0;R.gunDelay=0.9+Math.random()*1.1;banner('SET',TX('Hold ← and → · release on the gun','Hold both thumbs · lift on the gun'),'#ffd84a',9);SFX.blip();}}
   else if(R.phase==='set'){if(R.phaseT>=R.gunDelay){R.phase='run';R.t=R.phaseT-R.gunDelay;R.rt=R.t;R.tr=R.t;R.pf=1;R.loaded=held.L&&held.R;R.banner=null;R.flash=1;SFX.gun();crowdLevel=0.17;banner('GO!',R.loaded?TX('Release to drive out','Lift to drive out'):TX('Tap ← or → to start','Tap left or right to start'),'#ffffff',0.7);}}
-  else if(R.phase==='fs'){if(R.phaseT>1.7){if(R.fs>=2)dq('Two false starts');else resetStart();}}
+  else if(R.phase==='fs'){if(R.phaseT>1.7)resetStart();}
   let dtR=0;
   if(R.phase==='run'||R.phase==='finish'||R.phase==='dq'){
     const tg=paceTarget(R);R.pf+=(tg-R.pf)*Math.min(1,dt*(tg<R.pf?9:2.6));
@@ -1990,7 +1990,7 @@ function renderMenu(){
       ['ENERGY','Above the cruise line every step burns energy, and faster burns a lot more. Below it, energy comes back.'],
       ['','Gold ▼ on the pace bar: the fastest pace you can hold to the line. Hit empty and you TIE UP for a while.'],
       ['DRAFT','In a race, tuck in right behind a runner: drafting saves 30%. Tap faster to swing out and pass. Then kick.'],
-      ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start. Two = DQ.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
+      ['START',TX('On SET, hold ← and → together. Release on the gun. Moving early, or reacting under 0.100 s, is a false start: back to your marks.','On SET, hold both thumbs on the screen. Lift them on the gun. Lifting early, or under 0.100 s, is a false start.')],
       ['BATON',TX('Your next runner waits in the yellow zone. Press ↑ (or W) at arm\'s reach, about one metre, for a PERFECT pass.','Your next runner waits in the yellow zone. Swipe up at arm\'s reach, about one metre, for a PERFECT pass.')],
       ['SOLO',TX('INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. C before the gun = first-person camera.','INDIVIDUAL RACE: make MY RUNNER once and save it, then pick a distance. Tap CAMERA before the gun for first person.')],
       ['SQUAD','DMR LINEUP subs anyone in for Moeller or reorders the legs. QUALIFYING shows the nationals standards.'],
