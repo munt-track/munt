@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brakeless</title>
+<meta name="claude:search" content="An arcade chase game: ride a brakeless fixed-gear bike, from overhead or in first person, through the real street map of Manhattan with the police behind you. Weave through realistic golden-hour traffic past scanned brick, glass towers and lit shop windows, skid, drop packages at landmarks, pick upgrades, race your ghost and lose the cops. Plays with keyboard or touch. In the spirit of open-map police chases, Crazy Taxi and alleycat races.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,700;0,900;1,900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="Game view"></canvas>
+<div id="hud" hidden>
+  <div id="score"><b id="pot">$0</b><div id="multrow"><i id="mult">×1</i><span id="cbar"><s id="cfill"></s></span></div></div>
+  <div id="law"><div id="heat" aria-label="Heat"><i></i><i></i><i></i><i></i><i></i></div><div id="state"></div><div id="radio" aria-live="off"></div></div>
+  <div id="drop"><svg id="arrow" viewBox="-12 -12 24 24"><path d="M0-10 8 8 0 4-8 8Z"/></svg><span id="dname"></span><b id="ddist"></b><b id="dtime"></b></div>
+  <div id="pops" aria-live="off"></div>
+  <canvas id="mini" width="300" height="300"></canvas>
+  <div id="sign"></div>
+  <div id="speed"><b id="mph">0</b><span>mph</span></div>
+  <div id="boost"><s id="bfill"></s></div>
+  <div id="redm"><s id="rfill"></s></div>
+  <div id="bust"><s id="bustfill"></s><span>Busted</span></div>
+</div>
+<div id="touch" hidden><div id="tL"><i id="knob"></i></div><button id="tB">Boost</button><button id="tS">Skid</button></div>
+<div id="corner"><button id="bmute" aria-label="Mute sound" title="Mute (M)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9Z"/><path id="mwave" d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="bview" hidden><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2.500 9.500 1 12c1.500 2.500 5 7 11 7s9.500-4.500 11-7c-1.500-2.500-5-7-11-7Zm0 11.500a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9Z"/><circle cx="12" cy="12" r="2.300"/></svg></button><button id="bpause" aria-label="Pause" title="Pause (P)" hidden><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+<section id="title">
+  <h1>Brakeless</h1>
+  <p id="tag">One package. One gear. Every cop in Manhattan.</p>
+  <div id="views" role="group" aria-label="View"><button id="vtop" aria-pressed="true">Overhead</button><button id="vfp" aria-pressed="false">First person</button></div>
+  <div id="bikes"></div>
+  <div class="row"><button class="go" id="play" disabled>Loading Manhattan</button><button class="go second" id="race" hidden>Daily race</button></div>
+  <p id="keys"><span class="kb"><kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> hold to skid, tap to hop <kbd>↑</kbd> boost <kbd>V</kbd> view</span><span class="tp">Left thumb steers. Right thumb skids and boosts. Tap skid to hop.</span></p>
+</section>
+<section id="over" hidden>
+  <div id="olead"><h2 id="ohead">Busted</h2><p id="owhy"></p>
+    <div id="obank"><b id="obig">$0</b><span id="obest"></span></div>
+    <dl id="ostats"></dl><div id="ogoals"></div><div id="ounlock"></div>
+    <div class="row"><button class="go" id="again">Ride again</button><button class="alt" id="garage">Bikes</button></div></div>
+  <canvas id="omap"></canvas>
+</section>
+<section id="pick" hidden><h2>Pick one</h2><div id="cards"></div></section>
+<section id="paused" hidden><h2>Paused</h2><div class="row"><button class="go" id="resume">Keep riding</button><button class="alt" id="quit">Give up</button></div><div class="row" id="gfx"><button class="alt" id="gset">Graphics: Auto</button><span id="gfps"></span></div></section>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
