@@ -1,77 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900">
-  <defs>
-    <radialGradient id="fur" cx=".34" cy=".25" r=".85"><stop offset="0" stop-color="#8d8272"/><stop offset=".45" stop-color="#4f463c"/><stop offset="1" stop-color="#14100d"/></radialGradient>
-    <radialGradient id="ear" cx=".45" cy=".45" r=".6"><stop offset="0" stop-color="#2a1512"/><stop offset=".6" stop-color="#6b3a30"/><stop offset="1" stop-color="#8a5a48"/></radialGradient>
-    <radialGradient id="dead" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f1ecd9"/><stop offset=".6" stop-color="#a9a88e"/><stop offset="1" stop-color="#3b382c"/></radialGradient>
-    <linearGradient id="tooth" x2="0" y2="1"><stop offset="0" stop-color="#5a3a16"/><stop offset=".35" stop-color="#b98c3f"/><stop offset="1" stop-color="#e6d3a0"/></linearGradient>
-    <linearGradient id="fade" x2="0" y2="1"><stop offset=".72" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
-    <mask id="m"><rect width="800" height="900" fill="url(#fade)"/></mask>
-    <!-- ragged edge, then pitted metal-like relief lit from the upper left -->
-    <filter id="rot" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="8" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G" result="s"/>
-      <feTurbulence type="fractalNoise" baseFrequency=".045 .06" numOctaves="5" seed="3" result="p"/>
-      <feDiffuseLighting in="p" surfaceScale="9" diffuseConstant="1.25" lighting-color="#fff" result="l"><feDistantLight azimuth="225" elevation="48"/></feDiffuseLighting>
-      <feComposite in="s" in2="l" operator="arithmetic" k1="1.25" k2=".1" result="lit"/>
-      <feTurbulence type="fractalNoise" baseFrequency=".011 .007" numOctaves="6" seed="21" result="q"/>
-      <feColorMatrix in="q" values="0 0 0 0 .47  0 0 0 0 .19  0 0 0 0 .08  7 0 0 0 -3.45" result="rust"/>
-      <feColorMatrix in="q" values="0 0 0 0 .27  0 0 0 0 .37  0 0 0 0 .31  0 8 0 0 -4.7" result="verd"/>
-      <feComposite in="rust" in2="l" operator="arithmetic" k1="1.1" result="rl"/>
-      <feComposite in="verd" in2="l" operator="arithmetic" k1="1" result="vl"/>
-      <feMerge result="all"><feMergeNode in="lit"/><feMergeNode in="rl"/><feMergeNode in="vl"/></feMerge>
-      <feComposite in="all" in2="s" operator="in"/>
-    </filter>
-    <filter id="rough" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="3" seed="5"/><feDisplacementMap in="SourceGraphic" scale="14"/></filter>
-    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
-  </defs>
-  <g mask="url(#m)">
-    <g filter="url(#rot)">
-      <path d="M150 900C170 760 230 640 400 620C570 640 630 760 650 900Z" fill="#1d1713"/>
-      <!-- ears: left torn, right chewed -->
-      <path d="M262 300C190 310 92 262 78 168C70 92 128 44 186 58L196 118L222 74C290 104 318 190 312 262Z" fill="url(#fur)"/>
-      <path d="M254 270C190 268 124 226 114 166C110 118 142 92 176 98L192 162L228 122C268 150 284 206 280 246Z" fill="url(#ear)"/>
-      <path d="M538 300C610 312 712 268 726 176C730 140 716 104 690 82L652 128L640 62C566 66 494 170 490 262Z" fill="#3a322a"/>
-      <path d="M546 270C606 270 676 232 688 178C690 160 686 146 680 136L640 170L622 108C574 124 524 200 522 246Z" fill="url(#ear)"/>
-      <!-- skull -->
-      <path d="M400 196C500 190 588 250 602 350C612 430 572 490 540 560C516 620 500 700 400 712C300 700 284 620 260 560C228 490 188 430 198 350C212 250 300 190 400 196Z" fill="url(#fur)"/>
-    </g>
-    <g filter="url(#rough)">
-      <!-- light falls off to the lower right -->
-      <g filter="url(#soft)"><path d="M590 330C620 460 560 580 530 660L560 720C640 600 650 420 620 320Z" fill="#0b0807" opacity=".7"/><path d="M200 800Q400 700 620 800V900H200Z" fill="#0b0807" opacity=".6"/></g>
-      <g fill="#0c0807" filter="url(#soft)" opacity=".85">
-        <ellipse cx="298" cy="392" rx="66" ry="54"/><ellipse cx="502" cy="392" rx="70" ry="58"/>
-        <path d="M560 330C600 420 560 520 500 640L440 700C520 560 540 440 560 330Z"/>
-        <path d="M384 260q16 90 0 230h30q-14-130 0-230z" opacity=".5"/>
-      </g>
-      <!-- bone showing through the cheek and brow -->
-      <path d="M452 470C500 462 548 476 556 506C540 560 520 596 494 622C470 604 446 560 440 520Z" fill="#1a0a08"/>
-      <path d="M462 486C496 478 530 488 540 510C528 548 512 578 494 600C476 580 460 548 456 520Z" fill="#b9a988"/>
-      <path d="M470 524l60-8M468 548l50-4M476 572l34-4" stroke="#2a1712" stroke-width="9"/>
-      <path d="M340 226C380 206 430 214 446 238C430 270 372 282 344 262Z" fill="#1a0a08"/>
-      <path d="M352 234C384 220 418 224 432 240C414 258 374 266 354 254Z" fill="#a89a7c"/><path d="M384 226l8 18-10 16" stroke="#2a1712" stroke-width="4" fill="none"/>
-      <!-- mouth -->
-      <path d="M318 640C350 610 380 622 400 630C420 622 450 610 482 640C478 730 440 792 400 796C360 792 322 730 318 640Z" fill="#090404"/>
-      <path d="M340 742C366 790 434 790 460 742C444 760 420 768 400 768C380 768 356 760 340 742Z" fill="#4b2a22"/>
-      <path d="M364 622L398 626L396 742C386 752 376 750 372 738Z" fill="url(#tooth)"/><path d="M404 626L438 622L432 716L418 726L410 708Z" fill="url(#tooth)"/>
-      <path d="M380 772l3-44 14 2 1 42zM404 772l1-40 14-2 0 40z" fill="#8f6c35"/>
-      <path d="M336 634l8 34 10-38zM452 630l8 36 8-32z" fill="#8f6c35"/>
-      <!-- lip and nose -->
-      <path d="M306 640C330 590 372 600 400 616C428 600 470 590 494 640C462 618 424 626 400 640C376 626 338 618 306 640Z" fill="#2c1e19"/>
-      <path d="M352 566C360 540 440 540 448 566C450 594 420 612 400 614C380 612 350 594 352 566Z" fill="#3d1512"/>
-      <path d="M364 560C376 550 400 550 408 556C396 566 376 568 364 560Z" fill="#8c4a40"/>
-      <ellipse cx="376" cy="584" rx="10" ry="7" fill="#080303"/><ellipse cx="426" cy="584" rx="10" ry="7" fill="#080303"/>
-      <!-- corrosion running down -->
-      <path d="M284 436c-4 40 6 60 2 110M312 440c2 30-4 46 0 74M494 440c2 20-2 26 0 34M392 640c0-12 2-20 0-28" stroke="#6e2c14" stroke-width="8" fill="none" stroke-linecap="round" opacity=".85"/>
-    </g>
-    <!-- left eye clouded, right socket empty -->
-    <ellipse cx="298" cy="394" rx="46" ry="36" fill="#0a0504"/><circle cx="299" cy="394" r="31" fill="url(#dead)"/>
-    <path d="M274 382q14 8 20 4M322 408q-12-6-18-2M300 366q-2 10 2 14M286 418q6-6 4-12" stroke="#7c2418" stroke-width="2.5" fill="none"/>
-    <circle cx="303" cy="395" r="6" fill="#14100d"/>
-    <path d="M250 374C276 344 326 350 348 384C322 368 284 364 250 374Z" fill="#201813"/>
-    <ellipse cx="502" cy="394" rx="48" ry="40" fill="#050202"/><circle cx="498" cy="396" r="5" fill="#d8472b"/>
-    <path d="M448 384C474 348 526 344 552 374C520 364 476 368 448 384Z" fill="#201813"/>
-    <g stroke="#9a907c" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".7">
-      <path d="M336 600C260 570 190 580 110 556M334 612C270 610 220 640 150 650M338 624C300 640 270 680 236 700M464 600C540 566 600 580 650 560l14 20M466 614C540 616 590 640 690 636"/>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs><clipPath id="c"><path d="M48 22c17 0 29 13 29 29 0 18-15 33-29 33S19 69 19 51c0-16 12-29 29-29Z"/></clipPath></defs>
+  <circle cx="22" cy="26" r="17" fill="#8a7f78"/><circle cx="23" cy="27" r="10.500" fill="#d9a493"/>
+  <path d="M74 9a17 17 0 1 1-15 25l3-20 5 3Z" fill="#8a7f78"/><circle cx="73" cy="27" r="10" fill="#d9a493"/>
+  <g clip-path="url(#c)"><path d="M0 0h96v96H0z" fill="#9c918a"/>
+    <path d="M58 20c5 9 13 6 13 15s9 9 9 19V20ZM17 60c8-1 7 8 14 9s4 10 12 16H17Z" fill="#b4532a"/>
+    <path d="M62 20c3 8 13 7 13 14s6 6 6 9V20Z" fill="#8f3f20"/>
+    <ellipse cx="48" cy="73" rx="17" ry="14" fill="#e6dcd4"/></g>
+  <circle cx="37" cy="49" r="4.500" fill="#241d1a"/><circle cx="59" cy="49" r="4.500" fill="#241d1a"/>
+  <circle cx="38.500" cy="47.500" r="1.400" fill="#fff"/><circle cx="60.500" cy="47.500" r="1.400" fill="#fff"/>
+  <path d="M42 62c0-5 12-5 12 0 0 4-4 6-6 6s-6-2-6-6Z" fill="#c4654f"/>
+  <path d="M48 68v4M40 73c3 3 6 2 8-1 2 3 5 4 8 1" fill="none" stroke="#241d1a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M30 65 14 62M30 70l-15 3M66 65l16-3M66 70l15 3" stroke="#6d635d" stroke-width="1.600" stroke-linecap="round"/>
 </svg>

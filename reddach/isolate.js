@@ -1,6 +1,6 @@
-// Browsers only allow multi-threaded WebAssembly on pages sent with two special
-// headers. GitHub Pages can't send them, so this file doubles as a service worker
-// that adds them. Without it Reddach still works, just slower.
+// The fast engine uses several processor cores, which browsers only allow on pages
+// sent with two special headers. GitHub Pages can't send them, so this file doubles
+// as a service worker that adds them. Safari doesn't use that engine and skips this.
 if (typeof window === "undefined") {
   self.addEventListener("install", () => self.skipWaiting());
   self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
@@ -15,14 +15,22 @@ if (typeof window === "undefined") {
       return new Response(empty ? null : res.body, { status: res.status, statusText: res.statusText, headers });
     }));
   });
-} else if (!window.crossOriginIsolated && window.isSecureContext && navigator.serviceWorker) {
-  const src = document.currentScript.src;
-  navigator.serviceWorker.register(src).then(() => navigator.serviceWorker.ready).then(() => {
-    try {
-      if (sessionStorage.getItem("isolated")) return; // tried already, don't loop
-      sessionStorage.setItem("isolated", "1");
-    } catch { return; }
-    // Don't reload under someone who has already pressed start.
-    if (!window.reddachBusy) location.reload();
-  }).catch(() => {});
+} else {
+  // Every browser on iPhone and iPad is Safari underneath.
+  window.isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    || /^((?!chrome|chromium|android|firefox).)*safari/i.test(navigator.userAgent);
+  const src = document.currentScript.src, sw = window.isSecureContext && navigator.serviceWorker;
+  if (sw && window.isApple) {
+    sw.getRegistration(src).then(r => r?.unregister()).catch(() => {});
+  } else if (sw && !window.crossOriginIsolated) {
+    sw.register(src).then(() => sw.ready).then(() => {
+      try {
+        if (sessionStorage.getItem("isolated")) return; // tried already, don't loop
+        sessionStorage.setItem("isolated", "1");
+      } catch { return; }
+      if (!window.reddachBusy) location.reload();
+    }).catch(() => {});
+    // The first visit is about to reload: don't start the engine before that.
+    try { window.willReload = !sessionStorage.getItem("isolated"); } catch {}
+  }
 }

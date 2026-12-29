@@ -3,38 +3,36 @@
 <head>
 <meta charset="utf-8">
 <title>Reddach</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="description" content="Reddach is an unfiltered chatbot that runs in your browser. No install, no account.">
 <meta name="rating" content="adult">
-<meta name="theme-color" content="#0f0d0b">
-<link rel="icon" href="face.png">
-<link rel="stylesheet" href="style.css?v=2">
+<meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1b19" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="rat.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
-<section id="start">
-  <div class="pitch">
-    <h1>Reddach</h1>
-    <p class="lead">An unfiltered chatbot that runs in your browser. No install, no account. Your messages stay on this device.</p>
-    <form id="startform">
-      <fieldset id="brains">
-        <legend>Model</legend>
-        <label><input type="radio" name="brain" value="tiny"><span><b>Light</b>0.4 GB. For phones and old computers.</span></label>
-        <label><input type="radio" name="brain" value="small"><span><b>Standard</b>0.8 GB. For most computers.</span></label>
-        <label><input type="radio" name="brain" value="big"><span><b>Large</b>2 GB. Best answers, needs a strong computer.</span></label>
-      </fieldset>
-      <label class="check"><input type="checkbox" id="adult" required><span>I'm 18 or older. Replies can be offensive or wrong.</span></label>
-      <button id="go" class="primary">Start</button>
-      <div id="bar" hidden><i></i></div>
-      <p id="status" role="status">The model loads once and is stored in your browser.</p>
-    </form>
-  </div>
-  <img class="rat" src="rat.webp" width="1000" height="1125" alt="A corroded rat with one clouded eye and one empty socket">
-</section>
+<main id="start" hidden>
+  <img src="rat.svg" width="88" height="88" alt="">
+  <h1>Reddach</h1>
+  <p class="lead">An unfiltered chatbot that runs on your own device. No install and no account, and your messages stay with you.</p>
+  <form id="startform">
+    <fieldset id="brains">
+      <legend>Model</legend>
+      <label><input type="radio" name="brain" value="tiny"><span><b>Light</b>0.4 GB. Best for phones.</span></label>
+      <label><input type="radio" name="brain" value="small"><span><b>Standard</b>0.8 GB. Smarter, for computers and newer phones.</span></label>
+      <label id="bigrow"><input type="radio" name="brain" value="big"><span><b>Large</b>2 GB. Smartest, for strong computers.</span></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="adult" required><span>I'm 18 or older. Replies can be offensive or wrong.</span></label>
+    <button id="go" class="primary">Start chatting</button>
+    <p id="note" role="status">The model downloads once, so use Wi-Fi the first time.</p>
+  </form>
+</main>
 
 <div id="chat" hidden>
   <header>
-    <img src="face.png" alt="">
+    <img src="rat.svg" width="36" height="36" alt="">
     <strong>Reddach</strong>
     <button id="toggle" aria-expanded="false" aria-controls="settings">Settings</button>
     <button id="new">New chat</button>
@@ -45,11 +43,13 @@
     <label for="temp">Randomness: <span id="tempval"></span></label>
     <input id="temp" type="range" min="0" max="1.5" step="0.1">
     <div class="row"><button id="reset">Reset personality</button><button id="change">Change model</button><button id="forget">Delete all data</button></div>
+    <p id="about"></p>
   </section>
-  <main><div id="log" aria-live="polite"></div></main>
+  <div id="scroll"><div id="log" aria-live="polite"></div></div>
   <footer>
+    <div id="loading" hidden><span id="status" role="status"></span><div id="bar"><i></i></div></div>
     <form id="form">
-      <textarea id="input" rows="1" placeholder="Message Reddach" aria-label="Message Reddach"></textarea>
+      <textarea id="input" rows="1" placeholder="Message Reddach" aria-label="Message Reddach" enterkeyhint="send"></textarea>
       <button id="send" class="primary">Send</button>
     </form>
   </footer>
@@ -57,6 +57,6 @@
 
 <noscript>Reddach needs JavaScript turned on.</noscript>
 <script src="isolate.js"></script>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>
