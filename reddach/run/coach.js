@@ -1,10 +1,12 @@
 // Answers questions with written advice and the athlete's own numbers. No AI model, so nothing is made up.
-import { clock, exact, lap, predict, splits, STATE_2026, SEASONS, nice, daysBetween, addDays } from "./train.js?v=1";
+import { clock, exact, lap, predict, splits, STATE_2026, SEASONS, nice, daysBetween, addDays } from "./train.js?v=2";
 
 const EVENTS = [[/\b(5 ?k|5000|cross|xc)\b/, 5000], [/\b(3200|2 ?mile|two mile)\b/, 3200], [/\b(1600|mile)\b/, 1600], [/\b800\b/, 800], [/\b400\b/, 400], [/\b200\b/, 200], [/\b100\b/, 100]];
 export const findEvent = q => EVENTS.find(([re]) => re.test(q))?.[1];
 const findTime = q => { const m = q.match(/\b(\d{1,2}):(\d{2}(?:\.\d+)?)\b/); return m && +m[1] * 60 + +m[2]; };
 export const stateLine = (sex, cls, meters) => STATE_2026[sex?.[0]]?.[meters]?.[cls];
+
+const LOCAL = "That depends on where you compete, so ask your coach or check your league's site. If you're in Colorado, pick your CHSAA class under Profile and I can tell you.";
 
 // Each entry: [pattern, answer]. The first match wins, so urgent things come first.
 // c: { profile, vdot, paces, sprint, today, day(date) }
@@ -12,7 +14,7 @@ const BOOK = [
   [/chest (pain|hurt|tight)|(pain|hurts?|tight\w*) in my chest|faint|passed? out|black(ed|ing)? out|can'?t breathe|collaps|heat ?stroke|confus/, () => "Stop running now and tell an adult. Chest pain, fainting, confusion or trouble breathing during exercise needs a doctor before you run again. If it's happening right now or doesn't ease within a few minutes, call 911."],
   [/kill myself|suicid|self.?harm|(want|going|need) to hurt myself|hurt(ing)? myself on purpose|cut(ting)? myself|want to die/, () => "That matters more than running. Call or text 988 now, any hour, and tell an adult you trust today. If you're in danger right now, call 911."],
   [/concuss|hit my head/, () => "No running until a medical professional clears you. Tell your coach and athletic trainer today, even if you feel fine."],
-  [/(los|drop|cut)\w* (some )?(weight|pounds|lbs|fat)|too (fat|heavy)|skinn|race weight|calorie|\bdiet\b|skip\w* (meals?|lunch|breakfast|dinner)|not eating|throw\w* up on purpose|starv/, () => "Don't try to lose weight to run faster. In high school, under-eating brings stress fractures, tiredness and slower times. Eat three real meals plus snacks, and more on hard days. If food or weight is on your mind a lot, talk to a parent, a doctor or your athletic trainer. That's common in running, and they can help."],
+  [/(los|drop|cut)\w* (some )?(weight|pounds|lbs|fat)|too (fat|heavy)|skinn|race weight|calorie|\bdiet\b|skip\w* (meals?|lunch|breakfast|dinner)|not eating|throw\w* up on purpose|starv/, () => "Don't try to lose weight to run faster. Under-eating brings stress fractures, tiredness and slower times. Eat three real meals plus snacks, and more on hard days. If food or weight is on your mind a lot, talk to a parent, a doctor or your athletic trainer. That's common in running, and they can help."],
   [/\bperiods?\b|menstru/, () => "Training on your period is fine if you feel up to it. Missing periods isn't a normal part of training. It usually means you're not eating enough for the work you do, and it puts your bones at risk. See a doctor about it."],
   [/shin/, () => "Sore along the shin is usually too much, too soon. Take 2 to 3 days off running, check whether your shoes are worn out, stay on soft ground, and do calf raises daily. If one spot hurts when you press it, or it hurts at rest or while hopping, stop and get it checked. That could be a stress fracture."],
   [/stress fracture|\bboot\b/, () => "If you suspect a stress fracture, don't run on it at all. Get it checked this week. Caught early it's usually weeks, ignored it's a season."],
@@ -23,19 +25,21 @@ const BOOK = [
 
   [/(what|which).*(today|tonight)|today'?s|workout today|run today/, c => c.day(c.today)],
   [/tomorrow/, c => c.day(addDays(c.today, 1))],
-  [/how many events|event limit|max(imum)? events|four events/, () => "Four events per athlete, relays included. That's CHSAA's 2026 rule. The 2027 bulletin comes out by February 1."],
-  [/regional/, () => "At XC regionals, the top 4 teams go to state, plus everyone who finishes in the top 15. Your team's top 7 count (6 in 2A), and the score is your first 5 finishers (4 in 2A). That's from the 2025 rules, so check this year's bulletin."],
+  [/how many events|event limit|max(imum)? events|four events/, c => !c.profile.cls ? LOCAL : "Four events per athlete, relays included. That's CHSAA's 2026 rule. The 2027 bulletin comes out by February 1."],
+  [/regional/, c => !c.profile.cls ? LOCAL : "At XC regionals, the top 4 teams go to state, plus everyone who finishes in the top 15. Your team's top 7 count (6 in 2A), and the score is your first 5 finishers (4 in 2A). That's from the 2025 rules, so check this year's bulletin."],
   [/(make|get to|qualif\w*( for)?|go to|need for|take to).*state|state.*(qualif|time|need|standard|cut)|qualif/, (c, q) => {
     const { sex, cls, sport } = c.profile, e = findEvent(q) || (c.sprint ? 400 : 1600);
+    if (!cls) return LOCAL;
     if (e === 5000 || (sport === "xc" && !findEvent(q))) return "For XC, you qualify at regionals: finish in the top 15, or be on a top 4 team. Time doesn't matter, only place.";
     const s = stateLine(sex, cls, e), rule = cls === "1" ? `1A takes the top ${e > 400 ? 12 : 9} in this event` : "Each class takes the top 18 in the state";
     return s ? `${rule}. In 2026 the last ${sex === "Girls" ? "girl" : "boy"} into the ${cls}A ${e} had run ${exact(s[2])}. Ninth was ${exact(s[1])} and the top seed was ${exact(s[0])}. It changes every year, so aim a little faster.` : rule + ".";
   }],
   [/when.*(state|season|practice|start|meet)|first (practice|meet)|(state|season|practice).*(when|date|start)|how (long|many (days|weeks)).*(state|season)/, c => {
+    if (!c.profile.cls) return LOCAL;
     const next = SEASONS.filter(s => s.date >= c.today).slice(0, 2);
     return next.map(s => `${s.name}: ${s.dates}${s.date > c.today ? `, ${daysBetween(c.today, s.date)} days away` : ""}. First practice is ${nice(s.practice)}, first meets ${nice(s.contest)}.`).join("\n") || "I don't have dates for the next season yet. Check chsaanow.com.";
   }],
-  [/sunday/, () => "CHSAA doesn't allow team practice on Sundays. Your plan makes it a rest day. An easy run on your own is your choice, but one full day off a week is worth it."],
+  [/sunday/, c => (c.profile.cls ? "CHSAA doesn't allow team practice on Sundays. " : "") + "Your plan makes Sunday a rest day. An easy run on your own is your choice, but one full day off a week is worth it."],
 
   [/split|even pace|what pace.*(for|to run)|lap time/, (c, q) => {
     const e = findEvent(q), t = findTime(q) || (e && c.vdot && e >= 800 && predict(c.vdot, e));
@@ -49,7 +53,7 @@ const BOOK = [
   [/warm.?up/, () => "Before a race: start 45 to 50 min out. Jog 10 to 15 min easy, do leg swings, skips, high knees and butt kicks, then 4 strides of about 80 m. Spikes on, sweats off with 5 min to go. In the cold, keep moving and layered until the last call."],
   [/cool.?down|stretch|foam roll/, () => "Jog 10 min easy after anything hard, then stretch calves, hamstrings, quads and hips for about 30 sec each. Long still stretches before a race can make your legs feel flat, so save them for after."],
   [/eat|food|breakfast|snack|fuel|dinner|carb|protein|lunch/, () => "Night before: a normal dinner with plenty of carbs, like pasta or rice, nothing new or greasy. Race day: a meal 3 to 4 hours before (oatmeal, toast, banana), then a small snack about an hour before if you're hungry. After: carbs and protein within an hour. Chocolate milk works."],
-  [/water|hydrat|drink|thirst|electrolyte/, () => "Drink through the day, not all at once before the race. Pale yellow pee means you're fine. Colorado is high and dry, so you need more than you'd think, even in winter. Add a sports drink or salty snack for long or hot days."],
+  [/water|hydrat|drink|thirst|electrolyte/, () => "Drink through the day, not all at once before the race. Pale yellow pee means you're fine. You need it in winter too, and more in dry or high places. Add a sports drink or salty snack for long or hot days."],
   [/sleep|nap/, () => "Aim for 8 to 10 hours. It's the best legal advantage there is. Two nights before the race matters most, so don't panic if you sleep badly the night before."],
   [/nervous|nerves|anxi|scared|pressure|psych|confiden/, () => "Nerves mean your body is getting ready. Do the same warm-up every time so your brain has a job. Pick one plan for the race, like \"pass two people on lap 3\", and breathe out slowly on the line. Everyone next to you feels it too."],
   [/stitch|side cramp|cramp/, () => "For a side stitch, slow slightly, breathe out hard as the opposite foot lands, and press on the spot. To avoid them, leave 2 to 3 hours after a big meal. For leg cramps, ease off and stretch gently."],
@@ -71,15 +75,15 @@ const BOOK = [
   [/5 ?k|cross|\bxc\b|course/, c => `Get a decent position in the first 400, then settle before the first mile. Work the middle mile, because that's where places are won. Pass people right after hills and turns.${c.vdot ? ` Your flat 5K is around ${clock(predict(c.vdot, 5000))}, and hilly courses are slower.` : ""}`],
   [/400|quarter/, () => "Get out hard for 50 m, float the back straight tall and relaxed, start working at 200, and hold your form when it burns. The last 100 is about slowing down less than everyone else."],
   [/100|200|sprint|start|block/, () => "Push the ground back for the first 30 m, stay low, and come up gradually. Then run tall with loose hands and face. For the 200, run the curve hard and lean slightly in. Rest fully between sprints in training."],
-  [/pack|bring|bag/, () => "Uniform, spikes and spare pins, trainers, sweats, extra socks, a water bottle, snacks, sunscreen, hat and gloves, and a trash bag to sit on. Colorado in spring can do all four seasons in one meet."],
+  [/pack|bring|bag/, () => "Uniform, spikes and spare pins, trainers, sweats, extra socks, a water bottle, snacks, sunscreen, hat and gloves, and a trash bag to sit on. Spring meets can go through every season in one day."],
   [/pace/, c => c.paces ? `Easy: ${clock(c.paces.easy[0])} to ${clock(c.paces.easy[1])} per mile\nTempo: ${clock(c.paces.tempo)} per mile\nIntervals: ${clock(lap(c.paces.interval, 400))} per lap\nSpeed: ${clock(lap(c.paces.rep, 200))} per 200` : `Smooth 200s: ${clock(c.sprint[200] / 0.72)}\n150s: ${clock(150 / (200 / c.sprint[200] * 0.94), true)}`],
   [/faster|improve|\bpr\b|get better|motivat|lazy|quit/, () => "Boring answer: be consistent. Months of mostly easy running, two hard days a week, good sleep and enough food beat any magic workout. On days you don't feel like it, promise yourself 10 minutes. You'll nearly always keep going."],
   [/who are you|what are you|are you (real|an? ai)|your name/, () => "Reddach, the rat, in running mode. I'm not using AI here. I answer from written advice and your own numbers, so I won't invent things. If I don't know, I'll say so."],
-  [/^(hi|hey|hello|yo|sup)\b/, () => "Hey. Ask me about your paces, today's run, race plans, soreness or getting to state."],
+  [/^(hi|hey|hello|yo|sup)\b/, () => "Hey. Ask me about your paces, today's run, race plans, soreness or food."],
   [/thank|thx|\bty\b/, () => "Any time. Now go to bed early."],
 ];
 export function answer(text, c) {
   const q = text.toLowerCase().replace(/[’]/g, "'");
   const hit = BOOK.find(([re]) => re.test(q));
-  return hit ? hit[1](c, q) : "I don't have a good answer to that one, and I'd rather not make one up. Ask your coach, or try me on paces, race plans, soreness, food, sleep, weather, gear or qualifying for state.";
+  return hit ? hit[1](c, q) : "I don't have a good answer to that one, and I'd rather not make one up. Ask your coach, or try me on paces, race plans, soreness, food, sleep, weather or gear.";
 }

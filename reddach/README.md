@@ -25,8 +25,8 @@ visit starts with the lighter setup.
 
 ## Running mode
 
-`run/` is a separate, clean page for Colorado high school track and cross country: a training plan, paces, splits and state
-qualifying times. It uses no AI model. `train.js` does the maths (Daniels and Gilbert formula) and builds the plan, `coach.js`
+`run/` is a small, separate, clean page for track and cross country runners: a training plan, paces and splits. Choosing a
+CHSAA class (optional, off by default) adds Colorado season dates and state qualifying times. It uses no AI model. `train.js` does the maths (Daniels and Gilbert formula) and builds the plan, `coach.js`
 holds the written answers. Season dates, rules and 2026 seed times come from CHSAA and need updating each year.
 
 ## Files

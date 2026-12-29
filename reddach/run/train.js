@@ -109,7 +109,7 @@ const SPRINT = {
 };
 const STRENGTH = "Then 15 min strength: squats, lunges, calf raises, planks.";
 
-const REST = { kind: "rest", title: "Rest", how: "Sleep and eat well. CHSAA doesn't allow team practice on Sundays." };
+const REST = { kind: "rest", title: "Rest", how: "Sleep and eat well. This is where you get fitter." };
 // p: { group, miles, days, years, start, goal: {date, name}, meets: [dates], vdot | sprint }
 export const planWeeks = p => Math.max(1, daysBetween(monday(p.start), monday(p.goal.date)) / 7 + 1);
 export function planWeek(p, i) {

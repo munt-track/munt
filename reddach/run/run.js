@@ -1,5 +1,5 @@
-import * as T from "./train.js?v=1";
-import { answer, stateLine } from "./coach.js?v=1";
+import * as T from "./train.js?v=2";
+import { answer, stateLine } from "./coach.js?v=2";
 
 const $ = id => document.getElementById(id);
 const KEY = "reddach-run"; // apart from the chat's own settings
@@ -49,19 +49,25 @@ function groupChanged(pick) {
   const s = group() === "sprint";
   fill($("rdist"), s ? SPR : DIST, pick ?? (s ? 200 : 1600)); $("milesbox").hidden = s;
 }
-$("profile").onchange = e => { if (e.target.name === "group") { groupChanged(); $("rmin").value = $("rsec").value = ""; } if (e.target.id === "goal") $("own").hidden = $("goal").value !== "own"; };
+$("profile").onchange = e => { if (e.target.name === "group") { groupChanged(); $("rmin").value = $("rsec").value = ""; } if (e.target.id === "cls") leagueChanged(); if (e.target.id === "goal") $("own").hidden = $("goal").value !== "own"; };
+// The CHSAA class is optional. It adds Colorado's season dates and state times.
+function leagueChanged() {
+  const on = !!$("cls").value, keep = $("goal").value;
+  $("goal").replaceChildren(new Option(on ? "My own race" : "A race I pick", "own"), ...(on ? T.SEASONS.filter(s => s.date > today()).map(s => new Option(`${s.name} (${s.dates})`, s.id)) : []));
+  if ([...$("goal").options].some(o => o.value === keep)) $("goal").value = keep;
+  $("sexbox").hidden = !on; $("own").hidden = $("goal").value !== "own";
+}
 function showSetup() {
-  const p = data.profile, soon = T.SEASONS.filter(s => s.date > today());
-  $("goal").replaceChildren(...soon.map(s => new Option(`${s.name} (${s.dates})`, s.id)), new Option("Another race", "own"));
+  const p = data.profile;
   $("gdate").min = today();
   if (p) {
     document.querySelector(`[name=group][value=${p.group}]`).checked = true;
     const r = current(); groupChanged(r?.dist);
     if (r) { $("rmin").value = Math.floor(r.sec / 60) || ""; $("rsec").value = +(r.sec % 60).toFixed(2); }
-    $("miles").value = p.miles || ""; $("days").value = p.days; $("years").value = p.years; $("cls").value = p.cls; $("sex").value = p.sex;
+    $("miles").value = p.miles || ""; $("days").value = p.days; $("years").value = p.years; $("cls").value = p.cls; $("sex").value = p.sex; leagueChanged();
     if ([...$("goal").options].some(o => o.value === p.goalId)) $("goal").value = p.goalId;
     if (p.goalId === "own") { $("gname").value = p.goal.name; $("gdate").value = p.goal.date; }
-  } else groupChanged();
+  } else { groupChanged(); leagueChanged(); }
   $("own").hidden = $("goal").value !== "own";
   $("app").hidden = true; $("setup").hidden = false; $("edit").hidden = !p; $("edit").textContent = "Cancel"; scrollTo(0, 0);
 }
@@ -165,14 +171,16 @@ $("resultform").onsubmit = e => {
 /* ---------- race ---------- */
 function drawRace() {
   const p = data.profile, now = today(), a = athlete();
-  $("season").replaceChildren(table(null, T.SEASONS.filter(s => s.date >= now).slice(0, 2).flatMap(s => [
-    ...(s.practice >= now ? [[s.sport === "xc" ? "XC practice starts" : "Track practice starts", T.nice(s.practice)], ["First meets allowed", T.nice(s.contest)]] : []),
-    ...(s.regionals ? [["XC regionals done by", T.nice(s.regionals)]] : []), [s.name.replace(/ \d+$/, ""), s.dates]])));
+  $("league").hidden = !p.cls;
   if (!$("d3").value) {
     fill($("d3"), DIST, p.group === "middle" ? 800 : 1600);
     if (a.vdot) suggest(a);
   }
   drawSplits();
+  if (!p.cls) return;
+  $("season").replaceChildren(table(null, T.SEASONS.filter(s => s.date >= now).slice(0, 2).flatMap(s => [
+    ...(s.practice >= now ? [[s.sport === "xc" ? "XC practice starts" : "Track practice starts", T.nice(s.practice)], ["First meets allowed", T.nice(s.contest)]] : []),
+    ...(s.regionals ? [["XC regionals done by", T.nice(s.regionals)]] : []), [s.name.replace(/ \d+$/, ""), s.dates]])));
   const cls = p.cls, list = isSprint() ? SPR : [400, 800, 1600, 3200];
   $("state").replaceChildren(table([`${p.sex} ${cls}A`, "Last in", "9th", "Top"], list.map(m => { const s = stateLine(p.sex, cls, m); return [label(m), ...[2, 1, 0].map(i => T.exact(s[i]))]; })));
   $("rules").replaceChildren(`${cls === "1" ? "1A takes the top 9 in lane races and top 12 in other track races." : "2A to 5A take the top 18 in the state in each event."} For XC, the top 4 teams and the top 15 runners at each regional go to state. The rules are from the 2026 track and 2025 XC bulletins, so check the latest at `, Object.assign(make("a", "chsaanow.com"), { href: "https://chsaanow.com/sports/track-and-field/bulletin" }), ".");
@@ -196,8 +204,8 @@ function reply(q) {
   drawAsk();
 }
 function drawAsk() {
-  $("talk").replaceChildren(make("div", "Ask me about training, races, soreness or getting to state. I know your plan and paces.", "a"), ...talk.map(([k, t]) => make("div", t, k)));
-  $("ideas").replaceChildren(...["What's today's run?", isSprint() ? "What do I need for state?" : "What do I need to make state in the 1600?", "What should I eat on race day?", "My shins hurt"].map(t => btn(t, () => reply(t))));
+  $("talk").replaceChildren(make("div", "Ask me about training, races, food or soreness. I know your plan and paces.", "a"), ...talk.map(([k, t]) => make("div", t, k)));
+  $("ideas").replaceChildren(...["What's today's run?", data.profile.cls ? "What do I need to make state?" : "How do I warm up?", "What should I eat on race day?", "My shins hurt"].map(t => btn(t, () => reply(t))));
   $("ideas").hidden = talk.length > 0;
   if (talk.length) requestAnimationFrame(() => scrollTo(0, document.body.scrollHeight));
 }
