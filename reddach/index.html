@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reddach</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="description" content="Reddach is a blunt, unfiltered rat you can chat with. It runs entirely in your browser: no install, no account.">
+<meta name="rating" content="adult">
+<link rel="icon" href="rat.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="start">
+  <div class="pitch">
+    <h1>Reddach</h1>
+    <p class="lead">A blunt, unfiltered rat. He runs inside your browser, so there is nothing to install, no account, and nobody reading your chat.</p>
+    <form id="startform">
+      <fieldset id="brains">
+        <legend>Pick a brain</legend>
+        <label><input type="radio" name="brain" value="small"><span><b>Quick</b> Smaller and dumber. 0.8 GB, works on most devices.</span></label>
+        <label><input type="radio" name="brain" value="big"><span><b>Smarter</b> Better answers. 2 GB, wants a decent computer.</span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="adult" required><span>I'm 18 or older. I know he swears, says offensive things and gets facts wrong.</span></label>
+      <button id="go" class="primary">Wake the rat</button>
+      <p id="status" role="status">The first visit loads his brain into your browser's storage, so use Wi-Fi. After that he wakes up fast.</p>
+    </form>
+  </div>
+  <div class="art" aria-hidden="true">
+    <svg class="tail" viewBox="0 0 600 120" preserveAspectRatio="none">
+      <path class="track" pathLength="100" d="M10 70C90 10 150 120 240 70S390 20 450 70S550 100 592 50"/>
+      <path id="tail" pathLength="100" d="M10 70C90 10 150 120 240 70S390 20 450 70S550 100 592 50"/>
+    </svg>
+    <img src="rat.svg" alt="">
+  </div>
+</section>
+
+<div id="chat" hidden>
+  <header>
+    <img src="rat.svg" alt="">
+    <strong>Reddach</strong>
+    <button id="toggle" aria-expanded="false" aria-controls="settings">Settings</button>
+    <button id="new">New chat</button>
+  </header>
+  <section id="settings" hidden>
+    <label for="system">Personality</label>
+    <textarea id="system" rows="5"></textarea>
+    <label for="temp">Randomness: <span id="tempval"></span></label>
+    <input id="temp" type="range" min="0" max="1.5" step="0.1">
+    <div class="row"><button id="reset">Reset personality</button><button id="forget">Delete his brain and my chat</button></div>
+  </section>
+  <main><div id="log" aria-live="polite"></div></main>
+  <footer>
+    <form id="form">
+      <textarea id="input" rows="1" placeholder="Message Reddach" aria-label="Message Reddach"></textarea>
+      <button id="send" class="primary">Send</button>
+    </form>
+  </footer>
+</div>
+
+<noscript>Reddach needs JavaScript turned on.</noscript>
+<script src="isolate.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs><clipPath id="h"><path d="M200 82C278 82 330 142 330 214C330 292 268 366 200 366C132 366 70 292 70 214C70 142 122 82 200 82Z"/></clipPath></defs>
+  <g>
+    <circle cx="86" cy="104" r="76" fill="#75686c"/><circle cx="90" cy="110" r="52" fill="#f5a6a0"/>
+    <circle cx="314" cy="104" r="76" fill="#5e5256"/><circle cx="310" cy="110" r="52" fill="#e58a86"/>
+    <path d="M200 82C278 82 330 142 330 214C330 292 268 366 200 366C132 366 70 292 70 214C70 142 122 82 200 82Z" fill="#8b7d81"/>
+    <g clip-path="url(#h)">
+      <path d="M262 70C300 150 300 290 214 380H350V70Z" fill="#75686c"/>
+      <ellipse cx="200" cy="318" rx="92" ry="74" fill="#d8cdca"/>
+      <path d="M176 78l12 44 12-34 12 34 12-44z" fill="#5e5256"/>
+    </g>
+  </g>
+  <!-- unimpressed eyes -->
+  <circle cx="146" cy="196" r="33" fill="#fff"/><circle cx="254" cy="196" r="33" fill="#fff"/>
+  <circle cx="156" cy="204" r="16" fill="#26110f"/><circle cx="244" cy="204" r="16" fill="#26110f"/>
+  <circle cx="162" cy="199" r="5" fill="#fff"/><circle cx="250" cy="199" r="5" fill="#fff"/>
+  <path d="M110 194C112 160 134 154 152 158C170 162 180 176 181 200Z" fill="#5e5256"/>
+  <path d="M219 186C222 160 240 152 256 156C276 160 288 172 290 186Z" fill="#4d4246"/>
+  <!-- grin, teeth, nose -->
+  <path d="M146 300C166 322 184 318 200 304C218 320 244 320 262 288" fill="none" stroke="#26110f" stroke-width="8" stroke-linecap="round"/>
+  <path d="M182 313h17v34q0 5-5 5h-7q-5 0-5-5zM202 313h17v34q0 5-5 5h-7q-5 0-5-5z" fill="#fff3c9" stroke="#26110f" stroke-width="4"/>
+  <path d="M200 304V282" stroke="#26110f" stroke-width="7"/>
+  <path d="M166 258C168 238 232 238 234 258C234 276 212 288 200 288C188 288 166 276 166 258Z" fill="#f0716c"/>
+  <ellipse cx="186" cy="254" rx="10" ry="5" fill="#ffc4be"/>
+  <g stroke="#26110f" stroke-width="4" stroke-linecap="round" fill="none">
+    <path d="M128 276Q80 262 34 268M128 290Q80 292 40 308M272 276Q320 262 366 268M272 290Q320 292 360 308"/>
+  </g>
+</svg>
