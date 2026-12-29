@@ -7,6 +7,7 @@ html, body { height: 100%; margin: 0; background: var(--bg); -webkit-text-size-a
 body { font: 16px/1.55 system-ui, -apple-system, sans-serif; color: var(--text); }
 button, textarea { font: inherit; }
 button { min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; background: var(--raise); color: var(--text); touch-action: manipulation; }
+.pill { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--raise); color: var(--text); text-decoration: none; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
 @media (hover: hover) { button:hover { border-color: var(--dim); } }
 button:active { opacity: .75; } button:disabled { opacity: .5; cursor: default; }

@@ -23,6 +23,12 @@ There are two engines, both builds of [wllama](https://github.com/ngxson/wllama)
 If the engine crashes it restarts one step safer (graphics card, processor, lean). If the whole tab is killed, the next
 visit starts with the lighter setup.
 
+## Running mode
+
+`run/` is a separate, clean page for Colorado high school track and cross country: a training plan, paces, splits and state
+qualifying times. It uses no AI model. `train.js` does the maths (Daniels and Gilbert formula) and builds the plan, `coach.js`
+holds the written answers. Season dates, rules and 2026 seed times come from CHSAA and need updating each year.
+
 ## Files
 
 - `app.js`: the page. The personality is at the top.

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reddach Running</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A personal training plan, paces and race help for Colorado high school track and cross country.">
+<meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1b19" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../rat.svg" type="image/svg+xml">
+<link rel="stylesheet" href="run.css?v=1">
+</head>
+<body>
+<header><div class="in"><img src="../rat.svg" width="36" height="36" alt=""><strong>Reddach Running</strong><button id="edit" hidden>Profile</button></div></header>
+
+<main id="setup" class="in" hidden>
+  <h1>Let's build your plan</h1>
+  <p class="dim">Training for Colorado high school track and cross country. Everything stays on this device.</p>
+  <form id="profile">
+    <fieldset><legend>What do you run?</legend><div class="pick">
+      <label><input type="radio" name="group" value="distance" checked><span>1600, 3200, 5K</span></label>
+      <label><input type="radio" name="group" value="middle"><span>800</span></label>
+      <label><input type="radio" name="group" value="sprint"><span>100, 200, 400</span></label></div></fieldset>
+    <fieldset><legend>A recent race or time trial</legend><div class="line">
+      <label>Event<select id="rdist"></select></label>
+      <label>Min<input id="rmin" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+      <label>Sec<input id="rsec" inputmode="decimal" maxlength="5" autocomplete="off"></label></div>
+      <p class="dim small">Your paces come from this, so use a real, recent effort.</p></fieldset>
+    <div class="line">
+      <label id="milesbox">Miles a week now<input id="miles" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+      <label>Days a week<select id="days"><option>3</option><option>4</option><option selected>5</option><option>6</option></select></label></div>
+    <div class="line">
+      <label>Experience<select id="years"><option value="0">First year</option><option value="1">1 year</option><option value="2">2 years</option><option value="3">3+ years</option></select></label>
+      <label>Class<select id="cls"><option value="5">5A</option><option value="4">4A</option><option value="3">3A</option><option value="2">2A</option><option value="1">1A</option></select></label>
+      <label>Races<select id="sex"><option>Girls</option><option>Boys</option></select></label></div>
+    <label>Training for<select id="goal"></select></label>
+    <div class="line" id="own" hidden><label>Race name<input id="gname" maxlength="30" autocomplete="off"></label><label>Date<input id="gdate" type="date"></label></div>
+    <p class="error" id="bad" role="alert"></p>
+    <button class="primary wide">Build my plan</button>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <nav class="in" role="tablist"><button data-tab="plan" role="tab">Plan</button><button data-tab="paces" role="tab">Paces</button><button data-tab="race" role="tab">Race</button><button data-tab="ask" role="tab">Ask</button></nav>
+  <main class="in">
+    <section id="plan">
+      <div id="today"></div>
+      <div class="weekbar"><button id="prev" aria-label="Previous week">←</button><div id="week"></div><button id="next" aria-label="Next week">→</button></div>
+      <ol id="days-list"></ol>
+      <h2>Meets</h2>
+      <p class="dim small">Add your meets and the plan eases off around them.</p>
+      <form id="meetform" class="line"><label>Date<input type="date" id="mdate" required></label><button>Add meet</button></form>
+      <ul id="meets" class="chips"></ul>
+      <p class="dim small" id="fine">Your coach's plan always comes first. Show them this one if you're not sure.</p>
+    </section>
+    <section id="paces">
+      <h2>Training paces</h2><div id="pacelist"></div>
+      <h2>What you could race</h2><div id="predict"></div>
+      <h2>Your results</h2>
+      <form id="resultform"><div class="line"><label>Event<select id="d2"></select></label><label>Min<input id="m2" inputmode="numeric" maxlength="2" autocomplete="off"></label><label>Sec<input id="s2" inputmode="decimal" maxlength="5" autocomplete="off"></label></div>
+      <p class="error" id="bad2" role="alert"></p><button>Add result</button></form>
+      <ul id="results" class="rows"></ul>
+    </section>
+    <section id="race">
+      <h2>Season</h2><div id="season"></div>
+      <h2>Lap splits</h2>
+      <form id="splitform" class="line"><label>Event<select id="d3"></select></label><label>Min<input id="m3" inputmode="numeric" maxlength="2" autocomplete="off"></label><label>Sec<input id="s3" inputmode="decimal" maxlength="5" autocomplete="off"></label></form>
+      <div id="splits"></div>
+      <h2>What it took to make state</h2>
+      <p class="dim small">Times athletes were seeded with at the 2026 state meet. It changes every year.</p>
+      <div id="state"></div>
+      <p class="dim small" id="rules"></p>
+    </section>
+    <section id="ask">
+      <div id="talk" aria-live="polite"></div>
+      <div id="ideas" class="chips"></div>
+      <form id="askform"><input id="q" placeholder="Ask about running" aria-label="Ask about running" autocomplete="off" enterkeyhint="send" maxlength="300"><button class="primary">Ask</button></form>
+    </section>
+  </main>
+</div>
+<noscript>This page needs JavaScript turned on.</noscript>
+<script type="module" src="run.js?v=1"></script>
+</body>
+</html>

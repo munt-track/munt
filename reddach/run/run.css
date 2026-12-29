@@ -1,0 +1,43 @@
+:root { color-scheme: light dark; --bg: light-dark(#faf9f6,#1d1b19); --raise: light-dark(#fff,#282522); --line: light-dark(#e3dfd7,#3b3733);
+  --text: light-dark(#23201d,#efeae3); --dim: light-dark(#6e675f,#a8a097); --accent: light-dark(#a94a22,#d97a4e); --on: light-dark(#fff,#1d120c);
+  --mine: light-dark(#efeae1,#34302c); --bad: light-dark(#a02c1a,#f29a80); }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, sans-serif; -webkit-text-size-adjust: 100%; }
+.in { max-width: 640px; margin: 0 auto; padding-left: max(16px,env(safe-area-inset-left)); padding-right: max(16px,env(safe-area-inset-right)); }
+header { border-bottom: 1px solid var(--line); padding: max(8px,env(safe-area-inset-top)) 0 8px; }
+header .in { display: flex; align-items: center; gap: 8px; min-height: 44px; } header strong { font-size: 18px; margin-right: auto; }
+h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.02em; margin: 26px 0 8px; } h2 { font-size: 19px; margin: 30px 0 8px; }
+p { margin: 0 0 12px; } .dim { color: var(--dim); } .small { font-size: 14px; } .error { color: var(--bad); margin: 0; } .error:not(:empty) { margin: 0 0 12px; }
+button, input, select { font: inherit; color: inherit; }
+button { min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--raise); cursor: pointer; touch-action: manipulation; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; } .wide { width: 100%; min-height: 50px; margin: 6px 0 40px; }
+button:active { opacity: .75; } button:disabled { opacity: .35; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:not([type=radio]), select { display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--raise); -webkit-appearance: none; appearance: none; }
+select { padding-right: 30px; background: var(--raise) linear-gradient(45deg,#0000 50%,var(--dim) 50%) calc(100% - 18px) 20px/6px 6px no-repeat; background-image: linear-gradient(45deg,#0000 50%,var(--dim) 50%),linear-gradient(-45deg,#0000 50%,var(--dim) 50%); background-position: calc(100% - 19px) 20px, calc(100% - 14px) 20px; background-size: 5px 5px; }
+fieldset { border: 0; padding: 0; margin: 0 0 16px; } legend, form label { font-weight: 600; font-size: 15px; } legend { padding: 0; margin-bottom: 4px; }
+#profile > label { display: block; margin-bottom: 14px; }
+.line { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 14px; } .line label { flex: 1; } fieldset .line { margin-bottom: 6px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .pick label { cursor: pointer; } .pick input { position: absolute; opacity: 0; }
+.pick span { display: block; padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--raise); font-weight: 400; }
+.pick :checked + span { border-color: var(--accent); background: var(--accent); color: var(--on); font-weight: 600; } .pick :focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+nav { display: flex; gap: 6px; padding-top: 10px; padding-bottom: 10px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+nav button { flex: 1; padding: 8px 4px; } nav [aria-selected=true] { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
+section { padding-bottom: 40px; }
+#today { background: var(--raise); border: 1px solid var(--line); border-radius: 22px; padding: 16px 18px; margin: 4px 0 20px; }
+#today h2 { font-size: 24px; line-height: 1.2; margin: 2px 0 6px; } #today p { margin: 0 0 12px; } #today p:last-child { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0 0 12px; } .chips button { min-height: 40px; padding: 6px 14px; }
+.chips [aria-pressed=true] { border-color: var(--accent); background: var(--accent); color: var(--on); font-weight: 600; }
+.weekbar { display: flex; align-items: center; gap: 10px; text-align: center; } #week { flex: 1; } #week b { display: block; }
+#days-list, .rows { list-style: none; padding: 0; margin: 12px 0 0; }
+#days-list li { display: grid; grid-template-columns: 52px 1fr auto; gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+#days-list .when { color: var(--dim); font-size: 14px; line-height: 1.35; } #days-list .how { grid-column: 2 / 4; color: var(--dim); font-size: 14px; }
+#days-list .now .when, #days-list .race b { color: var(--accent); font-weight: 600; } #days-list b { font-weight: 600; } #days-list .rest b { font-weight: 400; color: var(--dim); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } td, th { text-align: right; padding: 9px 0 9px 8px; border-top: 1px solid var(--line); font-weight: 400; }
+th { color: var(--dim); font-size: 14px; border: 0; padding-top: 0; } td:first-child, th:first-child { text-align: left; padding-left: 0; } td b { font-weight: 600; } td small { display: block; color: var(--dim); font-size: 14px; }
+.rows li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 6px 0; } .rows span { margin-right: auto; } .rows button { min-height: 36px; padding: 4px 12px; font-size: 14px; color: var(--dim); }
+#ask { min-height: calc(100dvh - 130px); display: flex; flex-direction: column; padding-bottom: 0; } #ask[hidden] { display: none; } #talk { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 8px 0 18px; }
+.a, .q { white-space: pre-wrap; overflow-wrap: anywhere; } .q { align-self: flex-end; max-width: 85%; background: var(--mine); border-radius: 20px; padding: 9px 16px; }
+#askform { display: flex; gap: 8px; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 max(12px,env(safe-area-inset-bottom)); } #askform input { margin: 0; border-radius: 23px; } #askform button { min-height: 46px; }
+a { color: var(--accent); }

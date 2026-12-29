@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1d1b19" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="rat.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -17,6 +17,7 @@
   <img src="rat.svg" width="88" height="88" alt="">
   <h1>Reddach</h1>
   <p class="lead">An unfiltered chatbot that runs on your own device. No install and no account, and your messages stay with you.</p>
+  <p><a class="pill" href="run/">Running mode: track and XC training</a></p>
   <form id="startform">
     <fieldset id="brains">
       <legend>Model</legend>
@@ -42,7 +43,7 @@
     <textarea id="system" rows="5"></textarea>
     <label for="temp">Randomness: <span id="tempval"></span></label>
     <input id="temp" type="range" min="0" max="1.5" step="0.1">
-    <div class="row"><button id="reset">Reset personality</button><button id="change">Change model</button><button id="forget">Delete all data</button></div>
+    <div class="row"><button id="reset">Reset personality</button><a class="pill" href="run/">Running mode</a><button id="change">Change model</button><button id="forget">Delete all data</button></div>
     <p id="about"></p>
   </section>
   <div id="scroll"><div id="log" aria-live="polite"></div></div>
