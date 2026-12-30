@@ -48,7 +48,8 @@ textarea:focus-visible { outline: 0; border-color: var(--accent); }
 .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
 .user { align-self: flex-end; max-width: 85%; background: var(--mine); border-radius: 20px; padding: 9px 16px; }
 .error { color: var(--bad); }
-.tools { display: flex; gap: 8px; margin-top: -8px; } .tools button { min-height: 36px; padding: 4px 14px; font-size: 14px; color: var(--dim); }
+.source { display: block; margin-top: 6px; font-size: 14px; color: var(--accent); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -8px; } .tools button { min-height: 36px; padding: 4px 14px; font-size: 14px; color: var(--dim); }
 .empty { margin: 8vh 0 0; text-align: center; } .empty img { width: 64px; } .empty p { font-size: 20px; font-weight: 600; margin: 8px 0 18px; }
 .empty .row { justify-content: center; }
 .dots::after { content: ""; display: inline-block; width: 34px; height: 8px; background: radial-gradient(circle 4px,var(--dim) 98%,#0000) 0 0/12px 8px; animation: dots 1.2s steps(4) infinite; }

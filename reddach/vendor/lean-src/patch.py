@@ -122,3 +122,7 @@ open('lean/src/wllama.ts','w').write(t)
 p='lean/src/wllama.ts'; t=open(p).read()
 a="      tokens,\n      this.loadedContextInfo.n_batch\n    );"; assert t.count(a)==2
 t=t.replace(a,"      tokens,\n      16 // small steps, so Stop works at once\n    );"); open(p,'w').write(t)
+# Models like LFM2 can't rewind. Skip the rewind when the new text simply continues the old.
+p='lean/src/wllama.ts'; t=open(p).read()
+a="    try {\n      await this.kvRemove(nKeep, -1);"; assert t.count(a)==1
+t=t.replace(a,"    if (nKeep === cachedTokens.length) return seq.slice(nKeep);\n"+a); open(p,'w').write(t)

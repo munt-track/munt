@@ -1,12 +1,14 @@
 // Two ways to run a model, behind the same three calls: load, chat, exit.
 //   Lean: small, one core, little memory. Used on iPhone, iPad and Safari.
 //   Full: larger and faster, uses all cores and the graphics card. Used elsewhere.
-const HF = "https://huggingface.co/bartowski/";
-const file = (repo, q) => `${HF}${repo}-GGUF/resolve/main/${repo}-${q}.gguf`;
+const HF = "https://huggingface.co/";
+const file = (path, q) => `${HF}${path.replace("|", "-GGUF/resolve/main/")}-${q}.gguf`;
 export const BRAINS = {
-  tiny: { repo: "Dolphin3.0-Qwen2.5-0.5B", lean: 353e6, extra: 130e6 },
-  small: { repo: "Dolphin3.0-Llama3.2-1B", lean: 773e6, extra: 200e6 },
-  big: { repo: "Dolphin3.0-Llama3.2-3B", lean: 1922e6, extra: 420e6 },
+  // extra: working memory on top of the file itself
+  mini: { path: "LiquidAI/LFM2.5-350M|LFM2.5-350M", extra: 110e6 },
+  tiny: { path: "LiquidAI/LFM2-700M|LFM2-700M", extra: 130e6 },
+  small: { path: "bartowski/LiquidAI_LFM2.5-1.2B-Instruct|LiquidAI_LFM2.5-1.2B-Instruct", extra: 180e6 },
+  big: { path: "LiquidAI/LFM2-2.6B|LFM2-2.6B", extra: 300e6 },
 };
 const here = path => new URL(path, import.meta.url).href;
 const logger = { debug() {}, log() {}, warn() {}, error: (...a) => console.error(...a) };
@@ -20,7 +22,7 @@ export class Lean {
   }
   slice(url, name, onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = this.worker = new Worker(here("store.js?v=3"));
+      const worker = this.worker = new Worker(here("store.js?v=5"));
       worker.onerror = e => { worker.terminate(); reject(Object.assign(new Error(e.message || "Storage failed"), { storage: true })); };
       worker.onmessage = ({ data }) => {
         if (data.loaded) return onProgress(data.loaded, data.total);
@@ -31,8 +33,8 @@ export class Lean {
     });
   }
   async load(brain, onProgress) {
-    const { repo, extra } = BRAINS[brain], url = file(repo, "Q4_0"), name = repo + "-Q4_0.gguf";
-    const { Wllama } = await import("./vendor/lean.js?v=3");
+    const { path, extra } = BRAINS[brain], url = file(path, "Q4_0"), name = url.split("/").pop();
+    const { Wllama } = await import("./vendor/lean.js?v=5");
     let source;
     try {
       if (!navigator.storage?.getDirectory) throw Object.assign(new Error("No storage"), { storage: true });
@@ -55,9 +57,13 @@ export class Lean {
   chat(messages, { temperature, maxTokens, signal, onText }) {
     return this.ai.formatChat(messages, true).then(prompt => this.ai.createCompletion(prompt, {
       nPredict: maxTokens, useCache: true, abortSignal: signal,
-      sampling: { temp: temperature, top_k: 40, top_p: 0.95, min_p: 0.05, penalty_repeat: 1.1, penalty_last_n: 128 },
+      sampling: { temp: temperature, top_k: 50, top_p: 0.95, min_p: 0.12, penalty_repeat: 1.06, penalty_last_n: 128 },
       onNewToken: (_t, _p, text) => onText(text),
     }));
+  }
+  // Read text ahead of time. These models can't rewind, so it must be an exact start of the next prompt.
+  warm(messages, signal) {
+    return this.ai.formatChat(messages, false).then(prompt => this.ai.createCompletion(prompt, { nPredict: 0, useCache: true, abortSignal: signal, sampling: { temp: 0 } }));
   }
   async exit() { this.worker?.terminate(); await this.ai?.exit(); }
 }
@@ -69,8 +75,8 @@ export class Full {
     const { Wllama } = await import("./vendor/wllama.js?v=3");
     const cores = navigator.hardwareConcurrency || 2;
     this.ai = new Wllama({ default: here("vendor/wllama.wasm") }, { logger, allowOffline: true });
-    await this.ai.loadModelFromUrl(file(BRAINS[brain].repo, "Q4_K_M"), {
-      n_ctx: CONTEXT, n_batch: 128, n_ubatch: 128, n_parallel: 1, n_ctx_checkpoints: 0, cache_idle_slots: false,
+    await this.ai.loadModelFromUrl(file(BRAINS[brain].path, "Q4_K_M"), {
+      n_ctx: CONTEXT, n_batch: 128, n_ubatch: 128, n_parallel: 1, n_ctx_checkpoints: 4, cache_idle_slots: false,
       n_threads: cores <= 4 ? cores : Math.min(this.phone ? 4 : 8, cores - 2),
       ...(this.gpu ? {} : { n_gpu_layers: 0 }),
       progressCallback: ({ loaded, total }) => onProgress(loaded, total),
@@ -80,11 +86,12 @@ export class Full {
   chat(messages, { temperature, maxTokens, signal, onText }) {
     let text = "";
     return this.ai.createChatCompletion({
-      messages, temperature, max_tokens: maxTokens, top_k: 40, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.1, repeat_last_n: 128,
+      messages, temperature, max_tokens: maxTokens, top_k: 50, top_p: 0.95, min_p: 0.12, repeat_penalty: 1.06, repeat_last_n: 128,
       stream: true, abortSignal: signal,
       onData: part => { const more = part.choices?.[0]?.delta?.content; if (more) onText(text += more); },
     });
   }
+  warm(messages, signal) { return this.chat([...messages, { role: "user", content: "Hi" }], { temperature: 0, maxTokens: 1, signal, onText() {} }); }
   async exit() { await this.ai?.exit(); }
 }
 
@@ -92,6 +99,16 @@ export class Full {
 export const canRunFull = () => !window.isApple && WebAssembly.validate(new Uint8Array(
   [0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,15,1,13,0,65,1,253,15,65,2,253,15,253,128,2,11]));
 
+// Models from earlier versions only take up space now.
+export async function deleteOld() {
+  try {
+    const root = await navigator.storage.getDirectory();
+    for (const dir of ["reddach", "cache"]) {
+      const folder = await root.getDirectoryHandle(dir).catch(() => null);
+      if (folder) for await (const name of folder.keys()) if (/dolphin/i.test(name)) await folder.removeEntry(name).catch(() => {});
+    }
+  } catch {}
+}
 export async function deleteModels() {
   try {
     const root = await navigator.storage.getDirectory();

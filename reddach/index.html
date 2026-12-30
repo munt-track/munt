@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1d1b19" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="rat.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -20,9 +20,10 @@
   <form id="startform">
     <fieldset id="brains">
       <legend>Model</legend>
-      <label><input type="radio" name="brain" value="tiny"><span><b>Light</b>0.4 GB. Best for phones.</span></label>
-      <label><input type="radio" name="brain" value="small"><span><b>Standard</b>0.8 GB. Smarter, for computers and newer phones.</span></label>
-      <label id="bigrow"><input type="radio" name="brain" value="big"><span><b>Large</b>2 GB. Smartest, for strong computers.</span></label>
+      <label id="minirow"><input type="radio" name="brain" value="mini"><span><b>Mini</b>0.2 GB. Fastest, for older phones.</span></label>
+      <label><input type="radio" name="brain" value="tiny"><span><b>Light</b>0.5 GB. Best for most phones.</span></label>
+      <label><input type="radio" name="brain" value="small"><span><b>Standard</b>0.7 GB. Smarter, for computers and newer phones.</span></label>
+      <label id="bigrow"><input type="radio" name="brain" value="big"><span><b>Large</b>1.5 GB. Smartest, for strong computers.</span></label>
     </fieldset>
     <label class="check"><input type="checkbox" id="adult" required><span>I'm 18 or older. Replies can be offensive or wrong.</span></label>
     <button id="go" class="primary">Start chatting</button>
@@ -58,6 +59,6 @@
 
 <noscript>Reddach needs JavaScript turned on.</noscript>
 <script src="isolate.js"></script>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

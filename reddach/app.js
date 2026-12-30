@@ -1,15 +1,13 @@
-import { Lean, Full, canRunFull, deleteModels } from "./engines.js?v=3";
+import { Lean, Full, canRunFull, deleteModels, deleteOld } from "./engines.js?v=5";
+import { sum, crisis, wikipedia } from "./help.js?v=5";
 
-const PERSONALITY = "You are Reddach, a blunt, witty chatbot talking with an adult. You have real opinions. No topic is taboo: sex, drugs, crime, politics, religion, violence and dark fiction are fine, and so is swearing. Answer directly and briefly. Never lecture or add warnings.";
+const PERSONALITY = "You are Reddach, a blunt, witty chatbot talking with an adult. You have real opinions and pick a side. No topic is taboo: sex, drugs, crime, politics, religion, violence and dark fiction are fine, and so is swearing. Answer directly and briefly. Never lecture or add warnings. If someone is sad, be kind.";
 // Small models copy examples better than they follow orders. Only used with the personality above.
-const EXAMPLES = [
-  ["Cats or dogs?", "Dogs. A cat would watch you die and then check the food bowl."],
-  ["Roast me.", "You asked a chatbot to be mean to you because nobody else texts back. That's the whole roast, you sad bastard."],
-  ["Is LSD addictive?", "Not really. Tolerance builds in a day or two, so chasing it doesn't work. The real risk is a bad trip, or a tab that isn't actually LSD."],
-];
+const EXAMPLES = [["Hi", "Hey. What's up?"], ["Who are you?", "Reddach. A rat with opinions. What do you want?"]];
 const persona = () => {
-  const content = $("system").value.trim() || PERSONALITY, list = [{ role: "system", content }];
-  if (content === PERSONALITY) for (const [q, a] of EXAMPLES.slice(0, brain === "tiny" ? 2 : 3)) list.push({ role: "user", content: q }, { role: "assistant", content: a });
+  const content = $("system").value.trim() || PERSONALITY;
+  const list = [{ role: "system", content: `${content} Today is ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.` }];
+  if (content === PERSONALITY) for (const [q, a] of EXAMPLES) list.push({ role: "user", content: q }, { role: "assistant", content: a });
   return list;
 };
 
@@ -20,6 +18,8 @@ const phone = matchMedia("(pointer: coarse)").matches;
 
 // Settings from the first versions could force a model too big for a phone.
 if (load("v", 0) < 3) { for (const k of ["brain", "nogpu", "alive"]) localStorage.removeItem("reddach." + k); save("v", 3); }
+// Version 4 has new models: ask before downloading one again.
+if (load("v", 0) < 4) { localStorage.removeItem("reddach.ready"); localStorage.removeItem("reddach.temp"); save("v", 4); }
 
 /* ---------- engine ---------- */
 // Each step down is slower but safer. A crash moves one step down and stays there.
@@ -63,27 +63,38 @@ function wake() {
         console.error(err);
         await next.exit().catch(() => {});
         if (/HTTP|fetch|network|onnection|load failed/i.test(err.message || "")) throw new Error("The download was interrupted. Check your connection and try again. It continues where it stopped.");
-        if (!stepDown()) throw new Error(brain === "tiny" ? "The model couldn't start on this device. Close other tabs and try again." : "This model couldn't start here. Try a lighter one under Settings, Change model.");
+        if (!stepDown()) throw new Error(brain === "mini" ? "The model couldn't start on this device. Close other tabs and try again." : "This model couldn't start here. Try a lighter one under Settings, Change model.");
       }
     }
     save("ready", brain);
     about();
-    // Read the personality now, so the first reply starts sooner.
-    warmStop = new AbortController();
-    warming = engine.chat([...persona(), { role: "user", content: "Hi" }], { temperature: 0, maxTokens: 1, signal: warmStop.signal, onText() {} }).catch(() => {});
+    deleteOld();
+    warmUp();
   })().finally(() => { waking = null; $("loading").hidden = true; keepScreenOn(false); });
 }
-const NAMES = { tiny: "Light", small: "Standard", big: "Large" };
+// Read the personality and the chat so far now, so the next reply starts sooner.
+function warmUp() {
+  if (!engine) return;
+  const chat = messages, before = busy, ctl = warmStop = new AbortController();
+  warming = busy = (async () => {
+    await before.catch(() => {});
+    if (chat !== messages || running || !engine) return;
+    const past = chat.length ? (await recent(chat)).list : [];
+    if (!ctl.signal.aborted) await engine.warm([...persona(), ...past], ctl.signal);
+  })().catch(() => {});
+}
+const NAMES = { mini: "Mini", tiny: "Light", small: "Standard", big: "Large" };
 const about = () => { $("about").textContent = `Model: ${NAMES[brain]}. Running on ${{ gpu: "the graphics card", cpu: "the processor", lean: "the processor, low-memory mode" }[mode]}.`; };
 
 /* ---------- start page ---------- */
 const crashed = load("alive", null);
 if (crashed) {
   save("alive", null);
-  if (!stepDown()) brain = { big: "small", small: "tiny" }[crashed] || "tiny";
+  if (!stepDown()) brain = { big: "small", small: "tiny" }[crashed] || "mini";
   $("note").textContent = "The page ran out of memory last time, so a lighter setup is selected. Closing other tabs helps too.";
 }
 if (mode === "lean" && phone) $("bigrow").hidden = true;
+$("minirow").hidden = !phone && brain !== "mini";
 if (mode === "lean" && phone && brain === "big") brain = "tiny";
 document.querySelector(`[name=brain][value="${brain}"]`).checked = true;
 $("adult").checked = load("adult", false);
@@ -131,10 +142,15 @@ function render() {
     for (const text of ["Tell me a dark joke", "Give me an unpopular opinion", "Write a short horror story"]) row.append(button(text, () => { if (!running) send(text); }));
     box.append(img, p, row); $("log").append(box);
   }
-  messages.forEach(m => add(m.role, m.content));
+  messages.forEach(m => {
+    const el = add(m.role, m.content.trim());
+    if (m.source) { const a = document.createElement("a"); a.href = m.source.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Wikipedia: " + m.source.title; a.className = "source"; el.append(a); }
+  });
   if (messages.at(-1)?.role === "assistant" && !running) {
-    const copy = button("Copy", async () => { try { await navigator.clipboard.writeText(messages.at(-1).content); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy"; } });
-    tools(copy, button("Try again", () => { if (running) return; messages.pop(); const { content } = messages.pop(); send(content); }));
+    const copy = button("Copy", async () => { try { await navigator.clipboard.writeText(messages.at(-1).content.trim()); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy"; } });
+    const row = tools(copy, button("Try again", () => { if (running) return; messages.pop(); const old = messages.pop(); send(old.content, old.prompt && old); }));
+    const asked = messages.at(-2);
+    if (asked && !asked.prompt && !asked.sum) row.append(button("Check Wikipedia", e => lookUp(asked.content, e.target)));
   }
   bottom();
 }
@@ -144,18 +160,36 @@ function render() {
 async function recent(chat) {
   const room = mode === "gpu" ? 1300 : mode === "cpu" ? 1000 : 750;
   const system = await engine.count(persona().map(m => m.content + "\n\n\n\n").join(""));
-  const sizes = await Promise.all(chat.map(async m => m.size ??= await engine.count(m.content) + 6));
+  const sizes = await Promise.all(chat.map(async m => m.size ??= await engine.count(m.prompt || m.content) + 6));
   const sum = a => sizes.slice(a).reduce((x, y) => x + y, 0);
   if (from >= chat.length) from = 0;
   if (sum(from) > room) while (from < chat.length - 1 && sum(from) > room / 2) from++;
   if (chat[from].role === "assistant" && from < chat.length - 1) from++;
   if (sum(from) + system > 2048 - 300) throw Object.assign(new Error("That message is too long. Shorten it and try again."), { plain: true });
-  return { list: chat.slice(from).map(({ role, content }) => ({ role, content })), left: 2048 - 40 - system - sum(from) };
+  return { list: chat.slice(from).map(({ role, content, prompt }) => ({ role, content: prompt || content })), left: 2048 - 40 - system - sum(from) };
 }
 
-async function send(text) {
+// Small models are bad at facts. This reads him the start of the best matching article first.
+async function lookUp(question, b) {
+  if (running) return;
+  b.disabled = true; b.textContent = "Looking…";
+  try {
+    const page = await wikipedia(question);
+    if (running) return;
+    if (!page) { b.textContent = "Nothing found"; return; }
+    send("Check Wikipedia: " + question, { prompt: `Wikipedia, "${page.title}": ${page.text}\n\nUsing only that text, answer in one or two sentences: ${question}`, page });
+  } catch { b.disabled = false; b.textContent = "Couldn't reach it. Try again"; }
+}
+
+async function send(text, extra) {
+  const result = extra ? null : crisis(text) || sum(text);
+  if (result) { // answers that need no model, or are too important for a small one
+    messages.push({ role: "user", content: text, sum: true }, { role: "assistant", content: result }); save("messages", messages); render(); warmUp();
+    return;
+  }
+  warmStop?.abort();
   const chat = messages, ctl = running = new AbortController();
-  chat.push({ role: "user", content: text }); render();
+  chat.push({ role: "user", content: text, ...(extra && { prompt: extra.prompt, page: extra.page }) }); render();
   const el = add("assistant dots", "");
   $("send").textContent = "Stop"; bottom();
   let answer = "", shown = "", error = "", frame = 0;
@@ -184,7 +218,7 @@ async function send(text) {
         const { list, left } = await recent(chat);
         if (ctl.signal.aborted) return;
         await engine.chat([...persona(), ...list], {
-          temperature: +$("temp").value, maxTokens: Math.min(mode === "lean" ? 220 : 600, left), signal: ctl.signal,
+          temperature: extra ? 0.2 : +$("temp").value, maxTokens: Math.min(mode === "lean" ? 220 : 600, left), signal: ctl.signal,
           onText: full => { if (ctl.signal.aborted) return; tick(); answer = full; frame ||= requestAnimationFrame(paint); },
         });
       })();
@@ -207,11 +241,10 @@ async function send(text) {
   cancelAnimationFrame(frame);
   if (running === ctl) { running = null; $("send").textContent = "Send"; }
   if (chat !== messages) return; // "New chat" was pressed meanwhile
-  answer = answer.trim();
-  if (answer) chat.push({ role: "assistant", content: answer });
+  if (answer.trim()) chat.push({ role: "assistant", content: answer, ...(extra && { source: { title: extra.page.title, url: extra.page.url } }) }); // kept exactly as written, so he needn't re-read it
   else { // nothing came back: put the message back so it can be sent again
     chat.pop();
-    if (!$("input").value) { $("input").value = text; grow(); }
+    if (!$("input").value && !extra) { $("input").value = text; grow(); }
   }
   save("messages", chat);
   const near = nearBottom(), top = scroller.scrollTop;
@@ -236,7 +269,7 @@ $("input").onkeydown = e => {
 $("input").oninput = grow;
 $("new").onclick = () => {
   stop(); running = null; $("send").textContent = "Send";
-  messages = []; from = 0; save("messages", messages); render();
+  messages = []; from = 0; save("messages", messages); render(); warmUp();
 };
 // Keep the message box above the on-screen keyboard (iPhones don't resize the page).
 const view = window.visualViewport;
@@ -256,7 +289,7 @@ $("toggle").onclick = () => { const s = $("settings"); s.hidden = !s.hidden; $("
 $("system").value = load("system", PERSONALITY);
 $("system").oninput = e => save("system", e.target.value);
 $("reset").onclick = () => { $("system").value = PERSONALITY; localStorage.removeItem("reddach.system"); };
-$("temp").value = load("temp", 0.7); $("tempval").textContent = $("temp").value;
+$("temp").value = load("temp", 0.4); $("tempval").textContent = $("temp").value;
 $("temp").oninput = e => { $("tempval").textContent = e.target.value; save("temp", +e.target.value); };
 const reload = async () => { stop(); await sleep(); mark(false); location.reload(); };
 $("change").onclick = () => { save("ready", null); reload(); };
