@@ -37,6 +37,17 @@ export const AIR = `vec3 airc(vec3 base,vec3 d){float a=max(dot(d,${SD}),0.);ret
 }
 export const far = s => { for (const k of ['uFar', 'uFarM', 'uOver', 'uTod', 'uLm', 'uLmB']) s.uniforms[k] = lu[k]; };
 /** A lit surface. */
+/** Shares the corners that neighbouring triangles have in common, bit for bit, so each is worked out once instead of three to six times. The picture stays the same. */
+export function weld(g) {
+  if (g.index || !g.attributes.position) return g; const L = Object.entries(g.attributes); if (L.some(([, a]) => a.isInstancedBufferAttribute || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array))) return g;
+  const n = g.attributes.position.count, B = L.map(([, a]) => [new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.length), a.itemSize]), size = 1 << Math.ceil(Math.log2(n * 2 + 2)), T = new Int32Array(size).fill(-1), from = new Uint32Array(n), I = new Uint32Array(n); let m = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 2166136261; for (const [b, k] of B) for (let j = i * k; j < i * k + k; j++) h = Math.imul(h ^ b[j] ^ b[j] >>> 15, 16777619); let q = (h ^ h >>> 13) & size - 1;
+    for (;; q = q + 1 & size - 1) { const v = T[q]; if (v < 0) { T[q] = m; from[m] = i; I[i] = m++; break; } const o = from[v]; let same = true; for (const [b, k] of B) { for (let j = 0; j < k; j++) if (b[i * k + j] !== b[o * k + j]) { same = false; break; } if (!same) break; } if (same) { I[i] = v; break; } }
+  }
+  for (const [name, a] of L) { const k = a.itemSize, s = new Float32Array(m * k); for (let i = 0; i < m; i++) for (let j = 0; j < k; j++) s[i * k + j] = a.array[from[i] * k + j]; g.setAttribute(name, new THREE.BufferAttribute(s, k)); }
+  g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(I) : I, 1)); return g;
+}
 export const mat = (o = {}, fn) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: .8, metalness: 0 }, o)); m.onBeforeCompile = s => { far(s); fn?.(s); }; const k = fn ? fn.toString().length + '' + fn : 'mat'; m.customProgramCacheKey = () => k; return m; };
 
 /** The plan of every light on the street, drawn from straight above (layer 4) and read by every lit surface. */
@@ -55,7 +66,7 @@ export class FarShadow {
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2200); this.cam.layers.set(2); this.m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, fog: false }); this.n = -1; this.x = 1e9; this.R = 0;
   }
   update(x, z, R, n) {
-    if (this.R === R && Math.hypot(x - this.x, z - this.z) < R * .12 && n === this.n) return; Object.assign(this, { x, z, R, n });
+    if (this.R === R && Math.hypot(x - this.x, z - this.z) < R * .12 && n === this.n) return; Object.assign(this, { x, z, R, n }); this.s.updateMatrixWorld();
     const c = this.cam, r = this.r, s = this.s; c.left = c.bottom = -R; c.right = c.top = R; c.position.set(x, 0, z).addScaledVector(SUN, 1100); c.up.set(0, 1, 0); c.lookAt(x, 0, z); c.updateProjectionMatrix(); c.updateMatrixWorld();
     lu.uFarM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .4994, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
     const bg = s.background, au = r.shadowMap.autoUpdate; s.background = null; s.overrideMaterial = this.m; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.rt); r.clear(); r.render(s, c); s.overrideMaterial = null; s.background = bg; r.shadowMap.autoUpdate = au; r.setRenderTarget(null);

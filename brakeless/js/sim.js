@@ -41,14 +41,19 @@ export function boxGap(c, x, z, r) {
   hb.d = d - r; hb.nx = ex * co - ez * si; hb.nz = ex * si + ez * co; return hb;
 }
 
+/** What is in the bag. pay: what it does to the fee when it goes right; bad: when it does not. */
+export const JOBS = [{ n: '', pay: 1, bad: 1 }, { n: 'Fragile', say: 'Don’t break it', pay: 2.4, bad: .5, won: 'Not a scratch', lost: 'Broken' }, { n: 'Hot food', say: 'Get there before it’s cold', pay: 2.4, bad: .6, won: 'Still hot', lost: 'Cold' }, { n: 'On camera', say: 'Land 3 tricks on the way', pay: 2.6, bad: .6, won: 'Great footage', lost: 'Nothing to show' }, { n: 'Stolen', say: 'The police want it back', pay: 2.1, bad: 1, won: 'Got away with it' }];
+/** Walls close by on most sides. */
+const inPocket = (x, z) => { let n = 0; for (let i = 0; i < 8; i++) for (const r of [2.5, 5]) if (inBuilding(x + Math.cos(i * .785) * r, z + Math.sin(i * .785) * r)) { n++; break; } return n > 4; };
+const TRICK = [{ n: 'Tailwhip', t: .42, v: 110 }, { n: 'Barspin', t: .36, v: 100 }, { n: 'Superman', t: .55, v: 190 }];
 export class Sim {
   constructor(emit) { this.emit = emit; this.traffic = []; this.cops = []; this.coins = []; this.peds = []; this.t = 0; this.far = 170; this.parked = []; this.runId = 0; this.reset({ x: 0, z: 0 }); }
   reset(o = {}) {
     this.runId++; this.emitOn = !o.bot; this.bot = !!o.bot; this.perk = o.perk || {}; this.up = {}; this.race = o.race || null; this.redM = 0; this.red = 0; this.pitT = 6; this.boxT = 8; this.boxOn = 0; this.boxed = 0; this.sayT = 0; this.lostS = 0; this.heliS = false; { const wet = !this.race && R() < .3; this.wetOn = wet; this.rain = this.wet = wet ? 1 : 0; this.wxT = wet ? 45 + R() * 40 : 35 + R() * 80; } this.splits = []; this.log = []; this.logT = 0; this.offer = null; this.peak = 0;
     const n = nearest(o.x ?? 0, o.z ?? 0) || nearest(M.nx[0], M.nz[0]), e = n.e, d = e.dir === 2 ? -1 : 1, q = at(e, e.len / 2, 0);
-    this.p = { x: q.x, z: q.z, y: 0, vy: 0, h: Math.atan2(q.tz * d, q.tx * d), va: 0, v: 12, steer: 0, skid: 0, slip: 0, boost: .5, burst: 0, down: 0, inv: 2, edge: e, road: n, air: 0, lean: 0, cleared: 0, draft: 0, kick: 0, tumble: 0, trick: 0, bn: 0, hall: null, wob: 0, wt: 0, dip: 0, dv: 0, on: 0, sk: 0, wh: 0 }; for (const q of this.hits || []) q.hit = 0; this.hits = []; this.fly = []; this.booms = []; this.propsN = []; this.pn = []; this.propT = 0; this.smashN = 0; this.smashT = -9; this.pile = 0; this.pileT = -9; this.passes = []; this.p.va = this.p.h;
-    Object.assign(this, { pot: 0, bank: 0, mult: 1, combo: 0, comboT: 0, heat: 1, wave: 1, bust: 0, evade: 0, calm: 0, seen: true, alive: true, time: 0, drops: 0, dist: 0, near: 0, takedowns: 0, escapes: 0, topMult: 1, lastSeen: { x: q.x, z: q.z }, blockT: 14, spawnT: 0, heli: null, trace: [q.x, q.z], fieldT: 0, coinT: 0, zone: null, cause: '', taxis: 0, best: 0, coinN: 0, coinL: -9, stName: null, blockS: 0, near2: null, reds: 0, airs: 0 });
-    this.cops = []; this.coins = []; this.traffic = []; this.peds = []; this.dropCount = 0; this.used = new Set(); this.pf = null; this.pN = null;
+    this.p = { x: q.x, z: q.z, y: 0, vy: 0, h: Math.atan2(q.tz * d, q.tx * d), va: 0, v: 12, steer: 0, skid: 0, slip: 0, boost: .5, burst: 0, down: 0, inv: 2, edge: e, road: n, air: 0, lean: 0, cleared: 0, draft: 0, kick: 0, tumble: 0, tk: -1, tu: 0, tl: [], hp: 0, sx: 0, sz: 0, st: 0, fr: 0, flat: 0, lb: -9, bn: 0, hall: null, wob: 0, wt: 0, dip: 0, dv: 0, on: 0, sk: 0, wh: 0 }; for (const q of this.hits || []) q.hit = 0; this.hits = []; this.fly = []; this.booms = []; this.propsN = []; this.pn = []; this.propT = 0; this.smashN = 0; this.smashT = -9; this.pile = 0; this.pileT = -9; this.passes = []; this.p.va = this.p.h;
+    Object.assign(this, { pot: 0, bank: 0, mult: 1, combo: 0, comboT: 0, heat: 1, wave: 1, bust: 0, evade: 0, calm: 0, seen: true, alive: true, time: 0, drops: 0, dist: 0, near: 0, takedowns: 0, escapes: 0, topMult: 1, lastSeen: { x: q.x, z: q.z }, blockT: 14, spawnT: 0, heli: null, trace: [q.x, q.z], fieldT: 0, coinT: 0, zone: null, cause: '', taxis: 0, best: 0, coinN: 0, coinL: -9, stName: null, blockS: 0, near2: null, reds: 0, airs: 0, tricks: 0, jobs: 0, lastJob: 0, strips: [], stripT: 20 });
+    for (const q of this.satT || []) q.sat = 0; this.satT = []; this.cops = []; this.coins = []; this.traffic = []; this.peds = []; this.dropCount = 0; this.used = new Set(); this.pf = null; this.pN = null;
     this.fillTraffic(true); this.newDrop(); { const r = this.routeFrom(); if (r && r.to !== null && (r.to === e.a) === (d > 0)) this.p.h = this.p.va = this.p.h + Math.PI; }
     if (!o.bot) this.spawnCop('car', 46); this.refreshParked(true);
   }
@@ -60,7 +65,7 @@ export class Sim {
     if (c.length && R() < .75) { const l = c[Math.floor(R() * c.length)]; this.used.add(l.name); name = l.name; n = snapTo(l); }
     if (!n || n.e.hwy) { const es = edgesNear(p.x, p.z, hi).filter(e => !e.hwy && e.len > 30 && Math.hypot(e.mx - p.x, e.mz - p.z) > lo && Math.hypot(e.mx - p.x, e.mz - p.z) < hi); const e = es[Math.floor(R() * es.length)] || M.edges[0]; n = { e, s: e.len / 2 }; const x = M.adj[e.a].map(i => M.edges[i]).find(o => o.name !== e.name); name = x ? `${e.name} & ${x.name}` : e.name; }
     const q = at(n.e, n.s, 0); this.drop = { x: q.x, z: q.z, name, e: n.e, s: n.s, id: this.runId * 100 + this.drops, d0: Math.hypot(q.x - p.x, q.z - p.z) };
-    this.df = field([[n.e.a, n.s], [n.e.b, n.e.len - n.s]], 60000, this.df); this.drop.par = (p.road ? Math.min(this.df[p.road.e.a] + p.road.s, this.df[p.road.e.b] + p.road.e.len - p.road.s) : 600) / 15.5 + 4; this.drop.t0 = this.time; this.coins = this.coins.filter(c => c.kind === 1);
+    this.df = field([[n.e.a, n.s], [n.e.b, n.e.len - n.s]], 60000, this.df); this.drop.par = (p.road ? Math.min(this.df[p.road.e.a] + p.road.s, this.df[p.road.e.b] + p.road.e.len - p.road.s) : 600) / 15.5 + 4; this.drop.t0 = this.time; { let k = 0; if (!this.race && !this.bot && this.drops) do k = this.drops === 1 ? 1 + Math.floor(R() * 4) : Math.floor(R() * 4.99); while (k && k === this.lastJob); this.lastJob = k; this.job = { k, hp: 100, tr: 0 }; if (k === 2) this.drop.par *= .8; if (k === 4) { this.heat = Math.min(5, this.heat + 1); this.say('That package is stolen. All units.', 2); } } this.coins = this.coins.filter(c => c.kind === 1);
   }
   /** Next node toward the drop from the rider's street. */
   routeFrom() {
@@ -210,6 +215,32 @@ export class Sim {
       d += e.len;
     }
   }
+  /** Spikes across the road ahead, with a way round on one side. Hop them, find the gap, or lead the police over them. */
+  spikes() {
+    const p = this.p, r = p.road; if (!r || r.d > r.e.w / 2 + 2 || p.hall) return false; let e = r.e, dir = Math.cos(p.h) * r.tx + Math.sin(p.h) * r.tz > 0 ? 1 : -1, d = dir > 0 ? e.len - r.s : r.s;
+    for (let i = 0; i < 5; i++) {
+      if (i) { const n = this.straight(e, dir); if (!n) return false; e = n.e; dir = n.dir; }
+      const from = i ? d : 0, a = Math.max(12, 85 - from), end = i ? e.len - 12 : d - 12; // a: metres into this block, or from here on the one you are in
+      if (a < end && e.w > 8 && !e.hwy) { const s = i ? dir > 0 ? a : e.len - a : r.s + dir * a, gap = 3.4, hw = (e.w - gap) / 2, side = R() < .5 ? 1 : -1, q = { ...at(e, s, side * gap / 2) }, h = Math.atan2(q.tz, q.tx); if (this.ramps.some(o => Math.hypot(o.x - q.x, o.z - q.z) < 26)) return false;
+        this.strips.push({ x: q.x, z: q.z, h, hw, n: 0, got: 0, warn: 0, pd: 99 }); if (this.strips.length > 3) this.strips.shift(); this.emit('spikes'); this.say(`Spike strip going down on ${e.name}.`, 1); return true; }
+      if (i) d += e.len; if (d > 170) return false;
+    }
+    return false;
+  }
+  updSpikes(dt) {
+    const p = this.p; if (p.flat > 0) { p.flat -= dt; if (p.y <= 0 && p.v > 5 && (this.flT = (this.flT || 0) - dt) < 0) { this.flT = .09; p.dv += .5 + R() * .5; this.emit('rim'); } if (p.flat <= 0 || p.down) { p.flat = 0; if (!p.down) this.emit('sealed'); } }
+    for (let i = this.strips.length - 1; i >= 0; i--) {
+      const q = this.strips[i], c = Math.cos(q.h), s = Math.sin(q.h), side = o => { const dx = o.x - q.x, dz = o.z - q.z; return [dx * c + dz * s, -dx * s + dz * c]; }, [f, l] = side(p); q.pd = Math.hypot(f, l); if (q.pd > 190) { this.strips.splice(i, 1); continue; }
+      const to = -f * (Math.cos(p.va) * c + Math.sin(p.va) * s); if (!q.warn && !p.down && to > 0 && to < p.v * 1.5 && Math.abs(l) < q.hw + 3) { q.warn = 1; this.emit('spikewarn'); }
+      if (q.lf !== undefined && q.lf * f <= 0 && Math.abs(f) < 3 && !p.down) {
+        const on = Math.abs(l) < q.hw + .15;
+        if (on && p.y < .12) { if (this.red > 0 || p.inv > 0 || p.flat > 0) { } else { p.flat = 7; p.v *= .8; p.sk = .4; p.sd = R() < .5 ? -1 : 1; this.harm(15); this.emit('spiked'); this.say('Got the tire! They’re on the rim!', 2); } }
+        else if (!q.got && Math.abs(l) < q.hw + 4) { q.got = 1; this.chain(on ? 2 : 1); this.add(on ? 180 : 70, on ? 'Over the spikes' : 'Round the spikes', on ? 2 : 1); if (on) p.boost = Math.min(1, p.boost + .15); }
+      }
+      q.lf = f;
+      for (const o of this.cops) { if (o.state === 'wreck' || o.state === 'block' || o.pd > 90) continue; const [a, b] = side(o), k = o.stp === q ? o.stf : undefined; o.stp = q; o.stf = a; if (k !== undefined && k * a <= 0 && Math.abs(a) < 3 && Math.abs(b) < q.hw + .8 && q.n < 2 && R() < .6) { q.n++; o.hitT = 0; o.out = 2; o.sp = (R() < .5 ? -1 : 1) * (4 + R() * 3); o.vx *= .6; o.vz *= .6; this.damage(o, 1); this.emit('spiked', o); if (!p.down && this.t - (this.ownT || -9) > 3) { this.ownT = this.t; this.chain(2); this.add(160, 'Their own spikes', 2); this.say('That was OUR strip!', 2); } } }
+    }
+  }
   /** Police radio. Ordinary lines wait their turn; urgent ones cut in. */
   say(s, now) { if (this.bot || !this.alive || this.sayT - (now ? now > 1 ? 9 : 5 : 0) > this.t) return; this.sayT = this.t + 8.5; this.emit('radio', s); }
   way() { const a = this.p.va - GRID, c = Math.cos(a); return c > .7 ? 'uptown' : c < -.7 ? 'downtown' : Math.sin(a) > 0 ? 'eastbound' : 'westbound'; }
@@ -234,6 +265,7 @@ export class Sim {
     const want = this.calm > 0 || this.bot ? 0 : this.race ? 2 : [0, 2, 3, 5, 6, 8][H], chasing = this.cops.filter(c => c.state === 'chase').length;
     this.spawnT -= dt; if (chasing < want && this.spawnT < 0) { this.spawnT = H > 3 ? 1 : 2.2; const r = R(); this.spawnCop(H >= 4 && r < .35 ? 'suv' : H >= 2 && r > .68 ? 'moto' : 'car'); }
     this.blockT -= dt; if (H >= 3 && this.blockT < 0 && this.seen && p.v > 12) { this.blockT = 15 - H; this.roadblock(); }
+    this.stripT -= dt; if (H >= 3 && !this.bot && this.stripT < 0 && this.seen && p.v > 12 && !p.down && !(p.flat > 0)) this.stripT = this.spikes() ? 25 - H * 2 : 1.5; this.updSpikes(dt);
     this.fieldT -= dt; if (this.fieldT < 0 && p.road) { this.fieldT = .35; const r = this.seen ? p.road : nearest(this.lastSeen.x, this.lastSeen.z) || p.road; this.pN = r; this.pf = field([[r.e.a, r.s], [r.e.b, r.e.len - r.s]], 700, this.pf); }
     this.tactics(dt); const pc = Math.cos(p.va), ps = Math.sin(p.va);
     for (let i = this.cops.length - 1; i >= 0; i--) {
@@ -310,14 +342,26 @@ export class Sim {
   }
   // ---- rider
   crash(nx, nz, sp, why) {
-    const p = this.p; if (p.inv > 0 || p.down) return; if (this.red > 0) { p.v *= .8; return; } if (this.up.helmet >= 1) { this.up.helmet--; p.inv = 1.6; p.v = Math.max(8, p.v * .6); this.emit('helmet'); return; } { const vx = Math.cos(p.va) * p.v, vz = Math.sin(p.va) * p.v, vn = vx * nx + vz * nz, wall = why === 'a wall', k = wall ? -1.25 : -.35; // over the hood of a car, off the face of a wall
+    const p = this.p; if (p.inv > 0 || p.down) return; if (this.red > 0) { p.v *= .8; return; } if (this.up.helmet >= 1) { this.up.helmet--; p.tk = -1; p.tl = []; p.inv = 1.6; p.v = Math.max(8, p.v * .6); this.emit('helmet'); this.harm(25); return; } { const vx = Math.cos(p.va) * p.v, vz = Math.sin(p.va) * p.v, vn = vx * nx + vz * nz, wall = why === 'a wall', k = wall ? -1.25 : -.35; // over the hood of a car, off the face of a wall
       p.kx = (vx + nx * vn * k) * .7; p.kz = (vz + nz * vn * k) * .7; p.vy = wall ? 2.8 : 4 + Math.min(4.5, sp * .16); p.y = .05; p.ta = 0; p.tw = 5 + sp * .22; p.bx = p.x; p.bz = p.z; p.bvx = (vx - nx * vn * 1.5) * .4; p.bvz = (vz - nz * vn * 1.5) * .4; p.bh = p.h; p.bs = (R() < .5 ? -1 : 1) * (4 + sp * .25); p.body = 0; }
-    p.down = 1.45; p.tumble = 0; p.skid = 0; p.v = 0; this.cause = why;
-    const lost = Math.round(this.pot * .3); this.pot -= lost; this.combo = 0; this.mult = 1; this.comboT = 0; this.emit('crash', { lost }); this.say('Rider is down. Move in!', 2);
+    p.down = 1.45; p.tumble = 0; p.tk = -1; p.tl = []; p.skid = 0; p.v = 0; this.cause = why;
+    const lost = Math.round(this.pot * .3); this.pot -= lost; this.combo = 0; this.mult = 1; this.comboT = 0; this.emit('crash', { lost }); this.harm(45); this.say('Rider is down. Move in!', 2);
+  }
+  /** In the air: skid whips the bike round, skid with steering spins the bars, skid with boost lays you out flat. Let go in time to land it. */
+  tricks_(dt, inp) {
+    const p = this.p; if (inp.boost) p.lb = this.t; if (p.air < .12) return;
+    if (p.tk < 0) { if (!inp.skid) return; const k = this.t - p.lb < .3 ? 2 : Math.abs(inp.steer) > .35 ? 1 : 0, left = (p.vy + Math.sqrt(Math.max(0, p.vy * p.vy + 32 * p.y))) / 16; if (left < TRICK[k].t * .35) return; p.tk = k; p.tu = 0; }
+    p.tu += dt / TRICK[p.tk].t; if (p.tu >= 1) { p.tl.push(p.tk); p.tk = -1; p.tu = 0; this.emit('trick', p.tl.length); }
+  }
+  landTricks() {
+    const p = this.p; if (p.tk >= 0 && p.tu > .78) p.tl.push(p.tk); const bad = p.tk >= 0 && p.tu > .25 && p.tu <= .78, L = p.tl, n = L.length; p.tk = -1; p.tu = 0; p.tl = [];
+    if (bad) { p.v *= .84; p.sk = .36; p.sd = R() < .5 ? -1 : 1; this.emit('sketchy'); this.harm(12); if (!n) return; }
+    if (!n) return; const kinds = [...new Set(L)], c = L.reduce((q, k, i) => q + TRICK[k].v * (L.indexOf(k) === i ? 1 : .7), 0) * (1 + .5 * (kinds.length - 1)) * (bad ? .4 : 1) * (p.hp ? .3 : 1); this.tricks += n; if (this.job.k === 3) { this.job.tr += n; } this.chain(bad || p.hp ? 1 : 1 + n); // a hop on the flat pays less than a real jump
+    this.add(c, (bad ? 'Sketchy ' : '') + (kinds.length > 1 ? kinds.map(k => TRICK[k].n).join(' + ') : TRICK[L[0]].n + (n > 1 ? ` ×${n}` : '')), n > 2 || kinds.length > 1 ? 2 : 1); if (!bad) { p.burst = Math.max(p.burst, .3 + .12 * n); p.boost = Math.min(1, p.boost + .06 * n); }
   }
   /** Coming down on a roof kicks you straight back up. */
   bounce(c, roof) {
-    const p = this.p; c.bnT = this.t + .45; p.dv += 2.5; p.bn = (p.bn || 0) + 1; p.vy = 7.4 + Math.min(2.4, p.bn * .5); p.y = roof + .02; p.v = Math.min(34, p.v * 1.04); p.boost = Math.min(1, p.boost + .1); this.chain(2);
+    const p = this.p; c.bnT = this.t + .45; p.dv += 2.5; p.bn = (p.bn || 0) + 1; p.hp = 0; p.vy = 7.4 + Math.min(2.4, p.bn * .5); p.y = roof + .02; p.v = Math.min(34, p.v * 1.04); p.boost = Math.min(1, p.boost + .1); this.chain(2);
     this.add(90 * p.bn, p.bn > 1 ? `Roof bounce ×${p.bn}` : 'Off the roof', p.bn > 2 ? 2 : 1); if (!c.parked) { c.pit = -.14; c.v *= .6; } if (this.red > 0 && !c.parked) { const a = p.va, k = 9; if (c.cop) { c.hitT = 0; c.hp = 0; this.damage(c, 1); } else if (!c.loose) { this.knock(c, c.vx + Math.cos(a) * k, c.vz + Math.sin(a) * k, p.x, p.z); this.add(40, 'Smash'); } } else if (c.cop) this.damage(c, 1); else if (!c.parked && !c.loose && R() < .5) this.panic(c); this.emit('bounce', c);
   }
   /** A driver you scared loses it. */
@@ -336,6 +380,9 @@ export class Sim {
     for (let i = this.fly.length - 1; i >= 0; i--) { const f = this.fly[i]; f.l -= dt; if (f.l < 0) { this.fly.splice(i, 1); continue; } f.vy -= 18 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.a += f.w * dt; if (f.y < .25) { f.y = .25; f.vy *= -.42; f.vx *= .72; f.vz *= .72; f.w *= .6; } }
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t -= dt; if (b.t < 0) { this.booms.splice(i, 1); this.blast(b.c.x, b.c.z, b.c); } }
   }
+  /** Knocks to a fragile package. */
+  harm(x) { const j = this.job; if (!j || j.k !== 1 || !j.hp) return; j.hp = Math.max(0, Math.round(j.hp - x)); this.emit('harm', j.hp); }
+  jobDone(gr) { const j = this.job; return j.k === 1 ? j.hp > 0 : j.k === 2 ? gr > 0 : j.k === 3 ? j.tr >= 3 : true; }
   shock() { if (!this.up.shock) return; const p = this.p, r = 9 + this.up.shock * 4; this.emit('shock', r); for (const c of this.cops) { const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz) || 1; if (d < r && c.state === 'chase') { c.vx += dx / d * 24; c.vz += dz / d * 24; c.v *= .2; c.h += (R() - .5) * 2; } } }
   updRider(dt, inp) {
     if (this.red > 0) { this.red -= dt; if (this.red <= 0) { this.red = 0; this.p.inv = 1; this.emit('redend'); } }
@@ -343,12 +390,12 @@ export class Sim {
     if (p.down) { p.down -= dt; p.tumble += dt; const w = collide(p.x + p.kx * dt, p.z + p.kz * dt, .6); p.x = w.x; p.z = w.z; if (w.hit) { const im = -(p.kx * w.nx + p.kz * w.nz); if (im > 0) { p.kx += w.nx * im * 1.3; p.kz += w.nz * im * 1.3; } }
       if (p.y > 0 || p.vy > 0) { p.vy -= 15 * dt; p.y = Math.max(0, p.y + p.vy * dt); p.ta += p.tw * dt; if (p.y <= 0) { this.emit('thud', { x: p.x, z: p.z, pd: 0 }); p.vy = p.vy < -3 ? -p.vy * .32 : 0; p.kx *= .72; p.kz *= .72; p.tw *= .55; } }
       else { const s = Math.hypot(p.kx, p.kz), f = s > 0 ? Math.max(0, s - 9 * dt) / s : 0; p.kx *= f; p.kz *= f; const lie = Math.round((p.ta - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; p.ta += (lie - p.ta) * Math.min(1, dt * 9); }
-      { const b = collide(p.bx + p.bvx * dt, p.bz + p.bvz * dt, .5), s = Math.hypot(p.bvx, p.bvz), f = s > 0 ? Math.max(0, s - 7 * dt) / s : 0; p.bx = b.x; p.bz = b.z; p.bvx *= f; p.bvz *= f; p.bh += p.bs * dt; p.bs *= Math.exp(-2.4 * dt); } if (p.down <= 0) { p.down = 0; p.y = 0; p.vy = 0; p.inv = 1.8; p.v = 9; const r = p.road; if (r) { const f = Math.cos(p.h) * r.tx + Math.sin(p.h) * r.tz > 0 ? 1 : -1; p.h = Math.atan2(r.tz * f, r.tx * f); } p.va = p.h; } return; }
+      { const b = collide(p.bx + p.bvx * dt, p.bz + p.bvz * dt, .5), s = Math.hypot(p.bvx, p.bvz), f = s > 0 ? Math.max(0, s - 7 * dt) / s : 0; p.bx = b.x; p.bz = b.z; p.bvx *= f; p.bvz *= f; p.bh += p.bs * dt; p.bs *= Math.exp(-2.4 * dt); } if (p.down <= 0) { p.down = 0; p.y = 0; p.vy = 0; p.inv = 1.8; p.v = 9; if (p.road && !p.hall && p.road.d > p.road.e.w / 2 + 9 && inPocket(p.x, p.z)) { this.free(); p.inv = 1.8; return; } const r = p.road; if (r) { const f = Math.cos(p.h) * r.tx + Math.sin(p.h) * r.tz > 0 ? 1 : -1; p.h = Math.atan2(r.tz * f, r.tx * f); } p.va = p.h; } return; }
     p.steer += (inp.steer - p.steer) * Math.min(1, dt * 20);
-    const skid = inp.skid && p.y <= 0 && p.v > 5; if (skid) { p.skid += dt; } else if (p.skid) { p.va += wrap(p.h - p.va) * .75; if (p.skid < .17 && !inp.skid && p.y <= 0 && p.v > 6) { p.vy = 5.6; p.y = .05; p.air = 0; p.cleared = 0; p.bn = 0; p.kick = 0; this.emit('hop'); } if (p.kick > .28) { const k = Math.min(1.1, p.kick) * (1 + (this.up.kick || 0)); this.shock(); p.burst = Math.max(p.burst, k); this.emit('kick', k); this.chain(1); this.add(20 + 40 * k, k > .8 ? 'Clean skid' : null); } p.skid = 0; p.kick = 0; }
+    const skid = inp.skid && p.y <= 0 && p.v > 5; if (skid) { p.skid += dt; } else if (p.skid) { p.va += wrap(p.h - p.va) * .75; if (p.skid < .17 && !inp.skid && p.y <= 0 && p.v > 6) { p.vy = 5.6; p.hp = 1; p.y = .05; p.air = 0; p.cleared = 0; p.bn = 0; p.kick = 0; this.emit('hop'); } if (p.kick > .28) { const k = Math.min(1.1, p.kick) * (1 + (this.up.kick || 0)); this.shock(); p.burst = Math.max(p.burst, k); this.emit('kick', k); this.chain(1); this.add(20 + 40 * k, k > .8 ? 'Clean skid' : null); } p.skid = 0; p.kick = 0; }
     const v0 = p.v, flow = Math.min(1, (this.mult - 1) / 9), boosting = inp.boost && p.boost > .01 && !skid; if (boosting) p.boost = Math.max(0, p.boost - dt * .36 * (1 - (this.up.tank || 0))); p.boosting = boosting;
     p.burst = Math.max(0, p.burst - dt);
-    let top = 21 + flow * 5 + (this.perk.speed || 0) + (boosting ? 10.5 : 0) + (p.burst > 0 ? 8 : 0) + (this.up.speed || 0) + (this.red > 0 ? 6 : 0); this.peak = Math.max(this.peak, p.v); if (p.draft) top += 1.5;
+    let top = 21 + flow * 5 + (this.perk.speed || 0) + (boosting ? 10.5 : 0) + (p.burst > 0 ? 8 : 0) + (this.up.speed || 0) + (this.red > 0 ? 6 : 0); this.peak = Math.max(this.peak, p.v); if (p.draft) top += 1.5; if (p.flat > 0) top -= 5;
     const offs = p.road && p.road.d > p.road.e.w / 2; if (offs !== p.offs && p.y <= 0 && p.v > 8) { p.v *= .97; p.dv += 1.6; this.emit('kerb'); } p.offs = offs; const off = p.road && p.road.d < p.road.e.w / 2 + .5 ? 0 : 1; if (off && !boosting && !p.hall) top -= .7;
     if (skid) p.v += (Math.max(9, p.v * .5) - p.v) * dt * 1.1; else p.v += cl(top - p.v, -9 * dt, (p.burst > 0 || boosting ? 34 : 13) * dt);
     { // weight goes back when you push and forward when you brake; hard enough and the front wheel lifts
@@ -371,12 +418,12 @@ export class Sim {
     if (skid) { p.kick += dt * (1 + .25 * this.wet) * cl(Math.abs(p.steer) * 1.15 + Math.abs(p.slip) * .8, .15, 1.5); }
     { const yr = p.steer * turn, want = Math.atan(p.v * yr / (skid ? 46 : 50)); p.lean += (want - p.lean) * Math.min(1, dt * 10); if (!skid && p.y <= 0) p.v -= Math.abs(yr) * p.v * .045 * dt; } // lean balances the cornering force, and hard corners cost speed
     // air
-    if (p.y > 0 || p.vy > 0) { p.vy -= 16 * dt; p.y += p.vy * dt; p.air += dt; if (inp.skid && p.air > .12) p.trick += dt; if (p.y <= 0) { p.dv += Math.min(5.5, -p.vy * .42); p.y = 0; p.vy = 0; this.airs++; this.chain(1 + p.cleared); if (p.air > .55 || p.cleared) this.add(60 * p.air + 90 * p.cleared, p.cleared > 1 ? `Cleared ${p.cleared} cars` : p.cleared ? 'Cleared a car' : p.air > 1.1 ? 'Huge air' : 'Air', p.cleared > 1 || p.air > 1.1 ? 2 : 1); if (p.trick > .22) { const n = Math.max(1, Math.round(p.trick / .42)); this.chain(1 + n); this.add(110 * n, n > 1 ? `Tailwhip ×${n}` : 'Tailwhip', 1); p.burst = Math.max(p.burst, .35); } p.trick = 0; p.bn = 0; p.boost = Math.min(1, p.boost + Math.min(.25, p.air * .2)); p.cleared = 0; this.emit('land'); } }
-    else for (const r of this.ramps) { const dx = p.x - r.x, dz = p.z - r.z; if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue; const lx = dx * Math.cos(r.h) + dz * Math.sin(r.h), lz = -dx * Math.sin(r.h) + dz * Math.cos(r.h); if (Math.abs(lx) < 3.2 && Math.abs(lz) < (r.big ? 2.4 : 1.9) && Math.cos(p.va - r.h) > .6 && p.v > 9) { p.vy = (r.big ? 10.2 : r.hall ? 6.4 : 8) + p.v * .1; p.y = .05; p.air = 0; p.cleared = 0; p.bn = 0; p.skid = 0; p.kick = 0; this.emit('jump', r.big ? 2 : 1); break; } }
+    if (p.y > 0 || p.vy > 0) { p.vy -= 16 * dt; p.y += p.vy * dt; p.air += dt; this.tricks_(dt, inp); if (p.y <= 0) { if (p.vy < -9.5) this.harm(6); p.dv += Math.min(5.5, -p.vy * .42); p.y = 0; p.vy = 0; this.airs++; this.chain(1 + p.cleared); if (p.air > .55 || p.cleared) this.add(60 * p.air + 90 * p.cleared, p.cleared > 1 ? `Cleared ${p.cleared} cars` : p.cleared ? 'Cleared a car' : p.air > 1.1 ? 'Huge air' : 'Air', p.cleared > 1 || p.air > 1.1 ? 2 : 1); this.landTricks(); p.bn = 0; p.boost = Math.min(1, p.boost + Math.min(.25, p.air * .2)); p.cleared = 0; this.emit('land'); } }
+    else for (const r of this.ramps) { const dx = p.x - r.x, dz = p.z - r.z; if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue; const lx = dx * Math.cos(r.h) + dz * Math.sin(r.h), lz = -dx * Math.sin(r.h) + dz * Math.cos(r.h); if (Math.abs(lx) < 3.2 && Math.abs(lz) < (r.big ? 2.4 : 1.9) && Math.cos(p.va - r.h) > .6 && p.v > 9) { p.hp = 0; p.vy = (r.big ? 10.2 : r.hall ? 6.4 : 8) + p.v * .1; p.y = .05; p.air = 0; p.cleared = 0; p.bn = 0; p.skid = 0; p.kick = 0; this.emit('jump', r.big ? 2 : 1); break; } }
     const n = Math.max(1, Math.ceil(p.v * dt / .35)), vx = Math.cos(p.va) * p.v, vz = Math.sin(p.va) * p.v;
     for (let k = 0; k < n; k++) {
       p.x += vx * dt / n; p.z += vz * dt / n; const w = collide(p.x, p.z, .55);
-      if (w.hit) { p.x = w.x; p.z = w.z; const im = -(vx * w.nx + vz * w.nz); if (im > 15 && p.inv <= 0 && !this.red && !p.hall && !passAt(p.x, p.z, 6, 3.4)) { this.crash(w.nx, w.nz, im, 'a wall'); return; } if (im > 0) { let tx = vx + w.nx * im * 1.05, tz = vz + w.nz * im * 1.05; const a = Math.atan2(tz, tx); if (p.v > 2) { p.va = a; p.h += wrap(a - p.h) * .5; } p.v = Math.max(3.5, p.v * (1 - Math.min(.6, im / 26))); if (im > 3 && !(this.scT > this.t)) { this.scT = this.t + .3; this.emit('scrape', { x: p.x, z: p.z }); } } break; }
+      if (w.hit) { p.x = w.x; p.z = w.z; const im = -(vx * w.nx + vz * w.nz); if (im > 15 && p.inv <= 0 && !this.red && !p.hall && !passAt(p.x, p.z, 6, 3.4)) { this.crash(w.nx, w.nz, im, 'a wall'); return; } if (im > 0) { let tx = vx + w.nx * im * 1.05, tz = vz + w.nz * im * 1.05; const a = Math.atan2(tz, tx); if (p.v > 2) { p.va = a; p.h += wrap(a - p.h) * .5; } p.v = Math.max(3.5, p.v * (1 - Math.min(.6, im / 26))); if (im > 3 && !(this.scT > this.t)) { this.scT = this.t + .3; this.emit('scrape', { x: p.x, z: p.z }); this.harm(5); } } break; }
     }
     // vehicles: contact, near misses, drafting, hops
     p.draft = 0; const vx2 = Math.cos(p.va) * p.v, vz2 = Math.sin(p.va) * p.v; let sideL = false, sideR = false;
@@ -392,9 +439,9 @@ export class Sim {
         p.x -= nx * d; p.z -= nz * d; const im = -(rx * nx + rz * nz); if (p.inv > 0) continue;
         const why = c.cop ? 'a cop car' : c.parked ? 'a parked car' : c.kind === 1 ? 'a taxi' : c.kind === 4 ? 'a bus' : c.kind > 2 ? 'a truck' : 'traffic';
         if (c.mv === 3 && im > -3) { this.pitHit(c); c.touch = this.t; continue; }
-        const end = Math.abs(nx * Math.cos(c.h) + nz * Math.sin(c.h)); if (low && c.type !== 'moto' && end > .74 && im > 6 && im < 32 && p.v > 13 && !(p.wob > 0)) { c.bnT = this.t + .5; p.vy = 7.6 + im * .06; p.y = .35; p.air = 0; p.cleared = 0; p.bn = 1; p.skid = 0; p.v *= .95; p.boost = Math.min(1, p.boost + .1); this.chain(2); this.add(80, 'Over the hood', 1); if (!c.parked) c.pit = .13; this.emit('bounce', c); continue; } // up the hood and over
+        const end = Math.abs(nx * Math.cos(c.h) + nz * Math.sin(c.h)); if (low && c.type !== 'moto' && end > .74 && im > 6 && im < 32 && p.v > 13 && !(p.wob > 0)) { c.bnT = this.t + .5; p.hp = 0; p.vy = 7.6 + im * .06; p.y = .35; p.air = 0; p.cleared = 0; p.bn = 1; p.skid = 0; p.v *= .95; p.boost = Math.min(1, p.boost + .1); this.chain(2); this.harm(10); this.add(80, 'Over the hood', 1); if (!c.parked) c.pit = .13; this.emit('bounce', c); continue; } // up the hood and over
         if (im > (c.cop ? 14.5 : 13) + (this.perk.tough || 0)) { this.crash(nx, nz, im, why); return; }
-        if (im > 0) { const tx = vx2 + nx * im * 1.1, tz = vz2 + nz * im * 1.1; p.va = Math.atan2(tz, tx); p.v = Math.max(2, Math.hypot(tx, tz) * .93); p.h += wrap(p.va - p.h) * .4; if (im > 2.5 && !(this.scT > this.t)) { this.scT = this.t + .3; this.emit('scrape', { x: p.x, z: p.z }); c.nearT = 1.5; } }
+        if (im > 0) { const tx = vx2 + nx * im * 1.1, tz = vz2 + nz * im * 1.1; p.va = Math.atan2(tz, tx); p.v = Math.max(2, Math.hypot(tx, tz) * .93); p.h += wrap(p.va - p.h) * .4; if (im > 2.5 && !(this.scT > this.t)) { this.scT = this.t + .3; this.emit('scrape', { x: p.x, z: p.z }); this.harm(5); c.nearT = 1.5; } }
         c.touch = this.t; continue;
       }
       if (c.parked || c.state === 'wreck') continue;
@@ -407,7 +454,11 @@ export class Sim {
     if (sideL && sideR) this.splitT = this.t + .5; if (p.draft) p.boost = Math.min(1, p.boost + dt * .22);
   }
   updPeds(dt) {
-    const p = this.p; if (this.peds.length < 80) { const es = edgesNear(p.x, p.z, 90); for (let k = 0; k < 4; k++) { const e = es[Math.floor(R() * es.length)]; if (!e || e.hwy || e.len < 25) continue; const sd = R() < .5 ? 1 : -1, off = sd * (e.w / 2 + 1.4 + R() * 1.6), s = 6 + R() * (e.len - 12), q = at(e, s, off), d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 110 || d < 45 && this.time > 1 || inBuilding(q.x, q.z)) continue; this.peds.push({ e, s, off, dir: R() < .5 ? 1 : -1, v: 1 + R(), x: q.x, z: q.z, h: 0, y: 0, vy: 0, jx: 0, jz: 0, col: Math.floor(R() * 8), ph: R() * 6, pit: 0, g: 1, down: 0, side: 1, to: null, wait: null, jay: R() < .15, umb: R() < .65 }); } }
+    const p = this.p; if (this.peds.length < 80) { const es = edgesNear(p.x, p.z, 90); for (let k = 0; k < 4; k++) { const e = es[Math.floor(R() * es.length)]; if (!e || e.hwy || e.len < 25) continue; const sd = R() < .5 ? 1 : -1, off = sd * (e.w / 2 + 1.4 + R() * 1.6), s = 6 + R() * (e.len - 12), q = at(e, s, off), d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 110 || d < 45 && this.time > 1 || inBuilding(q.x, q.z)) continue; const mk = (x, z, h, o) => { const w = { e, s, off, dir: R() < .5 ? 1 : -1, v: 1 + R(), x, z, h, y: 0, vy: 0, jx: 0, jz: 0, col: Math.floor(R() * 8), ph: R() * 6, pit: 0, g: 1, down: 0, side: 1, to: null, wait: null, jay: R() < .15, umb: R() < .65, act: 0, dog: 0, ...o }; this.peds.push(w); return w; };
+        if (R() < .14) { const h = R() * 6.283, c = Math.cos(h) * .52, z = Math.sin(h) * .52, a = mk(q.x - c, q.z - z, h, { act: 1, th: h + .12, tk: 0 }), b = mk(q.x + c, q.z + z, h + Math.PI, { act: 1, th: h + Math.PI - .15, tk: 3.14, mate: a }); a.mate = b; } // two people talking
+        else mk(q.x, q.z, 0, R() < .13 ? { dog: 1, v: 1 + R() * .5, jay: false } : {}); } }
+    if (this.peds.length < 84) for (const t of this.propsN) if (t.k === 3 && !t.hit && !t.sat) { const d = Math.hypot(t.x - p.x, t.z - p.z); if (d > 105 || d < 40 && this.time > 1) continue; t.sat = 1; const r = nearest(t.x, t.z); if (!r || R() < .2) continue; const a = at(r.e, r.s, 0), off = (t.x - a.x) * -a.tz + (t.z - a.z) * a.tx; this.satT = (this.satT || []).filter(q => Math.hypot(q.x - p.x, q.z - p.z) < 140 || (q.sat = 0)); this.satT.push(t); // guests at the cafe
+        for (const k of [1, -1]) if (R() < .8) this.peds.push({ e: r.e, s: r.s, off, dir: k, v: 1 + R(), x: t.x + Math.cos(t.h) * .97 * k, z: t.z + Math.sin(t.h) * .97 * k, h: t.h + (k > 0 ? Math.PI : 0), th: t.h + (k > 0 ? Math.PI : 0), y: 0, vy: 0, jx: 0, jz: 0, col: Math.floor(R() * 8), ph: 0, pit: 0, g: 0, down: 0, side: 1, to: null, wait: null, jay: false, umb: false, act: 2, dog: 0, tk: k > 0 ? 0 : 3.14, tab: t }); }
     // whatever is coming at them: you, the police, cars out of control
     const thr = [], X = this.xing = []; if (p.v > 5 && !p.down && p.y < 1) thr.push([p.x, p.z, Math.cos(p.va) * p.v, Math.sin(p.va) * p.v, p.v, 1]);
     for (const c of this.cops) { const v = Math.hypot(c.vx, c.vz); if (v > 5) thr.push([c.x, c.z, c.vx, c.vz, v, 0]); } for (const c of this.traffic) if (c.loose) { const v = Math.hypot(c.vx, c.vz); if (v > 4) thr.push([c.x, c.z, c.vx, c.vz, v, 0]); }
@@ -416,7 +467,8 @@ export class Sim {
       if (q.vy || q.y > 0) { q.vy -= 14 * dt; q.y += q.vy * dt; q.x += q.jx * dt; q.z += q.jz * dt; q.pit = Math.min(1.45, q.pit + dt * 4.5); const w = collide(q.x, q.z, .4); q.x = w.x; q.z = w.z; if (q.y <= 0) { q.y = 0; q.vy = 0; q.down = .8 + R() * .7; } continue; }
       if (q.down > 0) { q.down -= dt; const f = Math.exp(-6 * dt); q.jx *= f; q.jz *= f; q.x += q.jx * dt; q.z += q.jz * dt; q.pit += ((q.down < .45 ? 0 : 1.45) - q.pit) * Math.min(1, dt * 7); if (q.down <= 0) { q.pit = 0; const a = at(q.e, q.s, q.off); q.to = { x: a.x, z: a.z, e: q.e, s: q.s, off: q.off, dir: q.dir, back: 1 }; q.wait = null; } continue; }
       let hit = null; for (const t of thr) { const dx = q.x - t[0], dz = q.z - t[1]; if (Math.abs(dx) > 16 || Math.abs(dz) > 16) continue; const f = (dx * t[2] + dz * t[3]) / t[4], l = (dz * t[2] - dx * t[3]) / t[4]; if (f > -1 && f < cl(t[4] * .5, 4, 13) && Math.abs(l) < (t[5] ? 1.7 : 2.2)) { hit = t; q.side = l >= 0 ? 1 : -1; break; } }
-      if (hit) { const k = q.side / hit[4]; q.vy = 3.6; q.y = .01; q.pit = 0; q.jx = -hit[3] * k * 6; q.jz = hit[2] * k * 6; q.h = Math.atan2(q.jz, q.jx); q.g = 1.6; if (hit[5]) { this.add(5, null); this.emit('ped', q); } continue; }
+      if (hit) { const k = q.side / hit[4]; q.vy = 3.6; q.y = .01; q.pit = 0; q.jx = -hit[3] * k * 6; q.jz = hit[2] * k * 6; q.h = Math.atan2(q.jz, q.jx); q.g = 1.6; q.act = 0; if (hit[5]) { this.add(5, null); this.emit('ped', q); } continue; }
+      if (q.act) { q.g = 0; if (q.tab?.hit || q.mate && !q.mate.act) { q.act = 0; q.to = { x: q.x + Math.cos(q.h + 1.6) * .9, z: q.z + Math.sin(q.h + 1.6) * .9, e: q.e, s: q.s, off: q.off, dir: q.dir, back: 1 }; if (!q.tab) q.to = { ...at(q.e, q.s, q.off), e: q.e, s: q.s, off: q.off, dir: q.dir, back: 1 }; } else { q.h += wrap(q.th - q.h) * Math.min(1, dt * 5); continue; } }
       let th = q.h; q.g = 1;
       if (q.wait) { // at the kerb, watching the light
         const w = q.wait; w.t += dt; q.g = 0; th = w.a; if (w.free || green(w.n, w.a, this.t) && green(w.n, w.a, this.t + 2.6) || q.jay && w.t > 2) { q.to = w; q.wait = null; } }
@@ -433,7 +485,8 @@ export class Sim {
       q.h += wrap(th - q.h) * Math.min(1, dt * 7);
     }
   }
-  step(dt, inp) {
+  /** wd: time for the street to move on, once a frame; 0 on the finer steps the bike takes in between. */
+  step(dt, inp, wd = dt) {
     if (!this.alive) return; this.t += dt; this.time += dt; const p = this.p;
     if (this.bot) inp = this.botInput(); this.updProps(dt);
     if (!this.race) { this.wxT -= dt; if (this.wxT < 0) { this.wetOn = !this.wetOn; this.wxT = this.wetOn ? 45 + R() * 40 : 60 + R() * 70; this.emit(this.wetOn ? 'rain' : 'dry'); } } // showers pass through; races stay dry so times compare
@@ -444,25 +497,34 @@ export class Sim {
       if (r.e.name !== this.stName && Math.abs(Math.cos(p.va) * r.tx + Math.sin(p.va) * r.tz) > .75) { this.stName = r.e.name; this.emit('street', r.e); if (this.seen && !this.calm && this.time > 4) this.say(R() < .6 ? `Turning onto ${r.e.name}, ${this.way()}.` : `${r.e.name}, ${this.way()}. ${p.v > 24 ? 'They’re flying.' : 'Staying with them.'}`); }
       p.road = r;
     }
+    if (p.down || p.y > 0 || Math.hypot(p.x - p.sx, p.z - p.sz) > 3.2) { p.sx = p.x; p.sz = p.z; p.st = this.t; } // wedged against something: work free, unless it is the police holding you
+    else if (this.t - p.st > 1.2 && p.road && !p.hall && !this.cops.some(c => c.pd < 7)) this.free();
     { // through the block
       const O = passAt(p.x, p.z, 0), P = O && O.f > .4 && O.f < O.P.len - .4 ? O.P : null;
       if (P && !p.hall) { p.hall = P; const end = O.f < P.len / 2 ? 0 : 1; p.hallIn = end; P.broke[end] = 1; this.passes.includes(P) || this.passes.push(P); this.chain(1); this.emit('glass', { x: p.x, z: p.z, h: p.va }); this.emit('hall', P.kind); this.say('They went INTO the building!', 1); }
       else if (!P && p.hall) { const H = p.hall, end = (p.x - H.x) * H.dx + (p.z - H.z) * H.dz < H.len / 2 ? 0 : 1; p.hall = null; if (end !== p.hallIn) { H.broke[end] = 1; this.chain(3); this.add(200, ['Through the market', 'Through the arcade', 'Through the garage'][H.kind], 2); p.burst = Math.max(p.burst, .5); this.emit('glass', { x: p.x, z: p.z, h: p.va }); this.halls = (this.halls || 0) + 1; } }
     }
     const l = this.trace.length; if (Math.hypot(this.trace[l - 2] - p.x, this.trace[l - 1] - p.z) > 12) this.trace.push(p.x, p.z);
-    this.updTraffic(dt); this.updCops(dt); if (!this.alive) return; this.updPeds(dt); this.refreshParked();
+    if (wd) this.updTraffic(wd); this.updCops(dt); if (!this.alive) return; if (wd) { this.updPeds(wd); this.refreshParked(); }
     if (this.combo && !p.down) { this.comboT -= dt; if (this.comboT <= 0) { this.combo = 0; if (this.mult > 1) this.emit('drop'); this.mult = 1; } }
     this.coinT -= dt; if (this.coinT < 0) { this.coinT = .4; this.layCoins(); const z = zoneAt(p.x, p.z); if (z && z !== this.zone) { this.zone = z; this.emit('zone', z); } }
     for (let i = this.coins.length - 1; i >= 0; i--) { const c = this.coins[i], d = Math.hypot(c.x - p.x, c.z - p.z); if (d > 260) { this.coins.splice(i, 1); continue; } const rad = 2.5 + (this.perk.magnet || 0) + (this.up.magnet || 0); if (d < rad + 2.5 && !p.down) { c.x += (p.x - c.x) * dt * 9; c.z += (p.z - c.z) * dt * 9; } if (d < rad * .75 && !p.down) { this.coins.splice(i, 1); if (c.kind) { p.boost = Math.min(1, p.boost + .5); this.emit('coffee'); } else { this.add(5); this.coinN = (this.t - this.coinL < 1.2 ? this.coinN + 1 : 0); this.coinL = this.t; if (this.combo) this.comboT = Math.min(4.2, this.comboT + .25); this.emit('coin', this.coinN); } } }
     if (Math.hypot(this.drop.x - p.x, this.drop.z - p.z) < Math.max(9, this.drop.e.w * .7) && !p.down) {
-      const took = this.time - this.drop.t0, gr = took < this.drop.par * .78 ? 2 : took < this.drop.par ? 1 : 0; this.drops++; this.splits.push(this.time); this.chain(3 + gr); this.heatUp(.1 + gr * .08); const bonus = this.add((150 + this.drops * 50) * [1, 1.6, 2.5][gr]), v = this.pot; this.bank += v; this.pot = 0; this.wave = Math.min(5, 1 + Math.floor(this.drops * .7) + Math.floor(this.time / 150)); if (!this.calm) this.heat = Math.max(this.heat, this.wave); p.boost = 1; this.emit('deliver', { v, bonus, gr, took, name: this.drop.name }); if (this.race && this.drops >= this.race.pts.length - 1) { this.alive = false; this.emit('finish', this.time); return; } this.newDrop(); if (!this.race && !this.bot) this.emit('cards', this.offerCards());
+      const took = this.time - this.drop.t0, gr = took < this.drop.par * .78 ? 2 : took < this.drop.par ? 1 : 0; this.drops++; this.splits.push(this.time); this.chain(3 + gr); this.heatUp(.1 + gr * .08); const J = JOBS[this.job.k], won = this.jobDone(gr), jb = this.job.k && { n: won ? J.won : J.lost, won }; if (jb && won) this.jobs++; const bonus = this.add((150 + this.drops * 50) * [1, 1.6, 2.5][gr] * (won ? this.job.k === 1 ? 1 + (J.pay - 1) * this.job.hp / 100 : J.pay : J.bad)), v = this.pot; this.bank += v; this.pot = 0; if (p.flat > 0) p.flat = .01; this.wave = Math.min(5, 1 + Math.floor(this.drops * .7) + Math.floor(this.time / 150)); if (!this.calm) this.heat = Math.max(this.heat, this.wave); p.boost = 1; this.emit('deliver', { v, bonus, gr, took, job: jb, name: this.drop.name }); if (this.race && this.drops >= this.race.pts.length - 1) { this.alive = false; this.emit('finish', this.time); return; } this.newDrop(); if (!this.race && !this.bot) this.emit('cards', this.offerCards());
     }
     if (this.race) { this.heat = this.calm ? 0 : 2; this.logT -= dt; if (this.logT <= 0) { this.logT += .1; this.log.push(Math.round(p.x * 10), Math.round(p.z * 10), Math.round(p.h * 100)); } } else if (!this.calm && this.time > 40 * this.heat && this.heat < this.wave + 1 && this.heat < 5) { this.heat++; this.emit('heat', this.heat); }
   }
   /** Rides the attract mode, and the automated test rides. */
+  /** Out of a gap between buildings and back to the street, or round the open side of whatever is in the way. */
+  free() {
+    const p = this.p, { e, s, tx, tz } = p.road, f = Math.cos(p.h) * tx + Math.sin(p.h) * tz >= 0 ? 1 : -1, mid = ((e.lo ?? 0) + (e.hi ?? 0)) / 2; let c = at(e, s, mid), d = Math.hypot(c.x - p.x, c.z - p.z), far = d > e.w / 2 + 3;
+    if (!far) { let w = null, wd = 5; for (const L of [this.traffic, this.parked]) for (const o of L) { const q = Math.hypot(o.x - p.x, o.z - p.z) - o.L; if (q < wd) { wd = q; w = o; } } const side = w && (w.x - c.x) * -tz + (w.z - c.z) * tx > 0 ? -1 : 1; if (w) c = at(e, s, mid + side * Math.min(2.6, e.w / 4)); d = Math.hypot(c.x - p.x, c.z - p.z) || 1; }
+    const k = far ? 1 : Math.min(1, 2.4 / d); p.x += (c.x - p.x) * k; p.z += (c.z - p.z) * k; p.h = p.va = Math.atan2(tz * f, tx * f); p.v = 8; p.skid = 0; p.kick = 0; p.fr = this.t + 2.2; p.st = this.t; p.inv = Math.max(p.inv, far ? 1.2 : .5); if (far) this.emit('back');
+  }
   botInput() {
     const p = this.p, r = this.routePoints(90); let tx = p.x + Math.cos(p.h) * 10, tz = p.z + Math.sin(p.h) * 10;
     if (r.length) { let i = 0; if (Math.hypot(r[0][0] - p.x, r[0][1] - p.z) < 11 && r[1]) i = 1; [tx, tz] = r[i]; const n = p.road; if (n && Math.hypot(tx - p.x, tz - p.z) > 22) { const f = (tx - p.x) * n.tx + (tz - p.z) * n.tz > 0 ? 1 : -1, q = at(n.e, n.s + f * 13, (n.e.lo + n.e.hi) / 2); tx = q.x; tz = q.z; } }
+    if (p.fr > this.t && p.road) { const n = p.road, f = Math.cos(p.h) * n.tx + Math.sin(p.h) * n.tz > 0 ? 1 : -1, q = at(n.e, n.s + f * 12, (n.e.lo + n.e.hi) / 2); tx = q.x; tz = q.z; } // just worked free: along the street first
     let e = wrap(Math.atan2(tz - p.z, tx - p.x) - p.h), av = 0; const c = Math.cos(p.h), s = Math.sin(p.h);
     for (const L of [this.traffic, this.cops, this.parked]) for (const o of L) { const dx = o.x - p.x, dz = o.z - p.z; if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue; const f = dx * c + dz * s, l = -dx * s + dz * c; if (f > -1 && f < 17 + o.L && Math.abs(l) < 1.9 + (o.L > 4 ? .6 : 0)) av -= (l > 0 ? 1 : -1) * (1.25 - f / 24); }
     return { steer: cl(e * 2.4 + cl(av, -1.3, 1.3), -1, 1), skid: Math.abs(e) > .9 && p.v > 9, boost: p.boost > .6 && Math.abs(e) < .15 };

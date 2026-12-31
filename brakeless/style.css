@@ -69,7 +69,7 @@ h1,h2{margin:0;font:italic 900 clamp(64px,15.5vw,230px)/.84 Overpass,Arial,sans-
 @media(max-height:560px){h1{font-size:clamp(56px,24vh,130px)}#bikes button{width:120px}#bikes svg{display:none}#title{gap:9px}.go{padding:13px 24px 9px;font-size:20px}#over h2{font-size:64px}#mini{width:104px;height:104px}#ogoals{display:none}}
 @media(prefers-reduced-motion:reduce){#pops div{animation-timing-function:linear}#heat i.on{animation:none;background:var(--red)}}
 
-#dtime{border-left:2px solid #12161b44;padding-left:9px;min-width:1.5em}#dtime:empty{display:none}#drop.late{background:#ff8296}
+#dtime{border-left:2px solid #12161b44;padding-left:9px;min-width:1.5em}#dtime:empty{display:none}#djob{position:absolute;right:calc(100% + 8px);top:0;bottom:0;display:flex;align-items:center;background:#fff;color:#12161b;border-radius:8px;padding:2px 12px 0;font:900 16px/1 Overpass,Arial,sans-serif;font-variant-numeric:tabular-nums}#djob[hidden]{display:none}#djob.bad{background:#ff8296}#djob.hit{animation:jhit .3s}@keyframes jhit{0%{transform:scale(1.25)}}#drop.late{background:#ff8296}
 #speed{position:absolute;right:var(--r);bottom:var(--b);display:flex;align-items:baseline;gap:6px}#speed b{font:italic 900 clamp(48px,6.4vw,84px)/.8 Overpass,Arial,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}#speed span{font-size:17px}
 .red #speed b,.red #mult{color:#ff6a92}#pops .hot{color:#ff3d6e;font-size:clamp(64px,13vw,170px);letter-spacing:-.05em}
 .second{background:#fff;padding:12px 24px 9px}.go.second:not(:disabled):hover{background:#dfe3e6}.second span{display:block;font:700 14px/1.2 Overpass,Arial,sans-serif;margin-top:4px}
@@ -95,3 +95,4 @@ body::before,body::after{content:'';position:fixed;left:0;right:0;height:5vh;bac
 #hud{z-index:1}
 #gfx{align-items:center;font-size:16px}
 @media (orientation:portrait){#paused{padding-top:270px}}
+@media(max-width:760px){#djob{right:auto;left:50%;top:auto;bottom:calc(100% + 5px);height:25px;transform:translateX(-50%);font-size:14px;white-space:nowrap}#djob.hit{animation:none}}@media(prefers-reduced-motion:reduce){#djob.hit{animation:none}}

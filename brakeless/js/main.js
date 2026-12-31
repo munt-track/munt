@@ -1,6 +1,6 @@
 import { M, decode, edgesNear, nice } from './map.js';
 import { LANDS, passing } from './landmarks.js';
-import { Sim, LANDMARKS, dailyCourse } from './sim.js';
+import { Sim, LANDMARKS, JOBS, dailyCourse } from './sim.js';
 import { View } from './render.js';
 import { Sound } from './audio.js';
 
@@ -14,8 +14,8 @@ const BIKES = [
   { n: 'Magnet', d: 'Pulls in cash', cost: 180000, c: 0xb58cff, j: 0xffb12e, b: 0x15181e, p: { magnet: 4, cash: 1.1 } },
   { n: 'Gold', d: 'All cash up 40%', cost: 400000, c: 0xffd000, j: 0x15181e, b: 0xffd000, p: { cash: 1.4, combo: 1 } },
 ];
-const GOALS = [['near', 'Near misses in one ride', [15, 35, 70, 120]], ['drops', 'Drops in one ride', [2, 4, 7, 11]], ['takedowns', 'Cops wrecked in one ride', [2, 5, 10, 18]], ['escapes', 'Times you lost them in one ride', [1, 2, 4, 6]], ['topMult', 'Reach a multiplier of', [4, 7, 10, 12]], ['taxis', 'Taxis shaved in one ride', [6, 14, 28, 50]], ['airs', 'Ramps hit in one ride', [1, 3, 6, 10]]];
-const KEY = 'brakeless1', save = { total: 0, best: 0, race: null, bike: 0, goals: {}, seen: '', rides: 0, mute: false, fp: false, gfx: 0 };
+const GOALS = [['near', 'Near misses in one ride', [15, 35, 70, 120]], ['drops', 'Drops in one ride', [2, 4, 7, 11]], ['takedowns', 'Cops wrecked in one ride', [2, 5, 10, 18]], ['escapes', 'Times you lost them in one ride', [1, 2, 4, 6]], ['topMult', 'Reach a multiplier of', [4, 7, 10, 12]], ['taxis', 'Taxis shaved in one ride', [6, 14, 28, 50]], ['airs', 'Ramps hit in one ride', [1, 3, 6, 10]], ['tricks', 'Tricks landed in one ride', [2, 6, 14, 30]], ['jobs', 'Special drops in one ride', [1, 2, 4, 7]]];
+const KEY = 'brakeless1', save = { total: 0, best: 0, race: null, bike: 0, goals: {}, seen: '', rides: 0, mute: false, fp: false, gfx: 0, lv: -1 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
 let course, raceMode = false, pickT = 0, sel = 0, cnt = 0; const now = new Date(), DAY = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate(), clock = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`, MEDAL = ['Gold', 'Silver', 'Bronze'], medalOf = t => MEDAL[course.medals.findIndex(m => t <= m)] || 'No medal';
@@ -49,7 +49,7 @@ function on(k, d) {
   else if (k === 'kick') { view.burst(p.x, p.z, 12, d > .8 ? [0xff5ab0, 0xffffff] : [0x6ab8ff, 0xffffff], 7, .24, .3); view.shake = Math.max(view.shake, .25); }
   else if (k === 'coin') view.burst(p.x, p.z, 2, [0xd9ff66], 4, .18);
   else if (k === 'coffee') { pop('Coffee', '', 60); view.burst(p.x, p.z, 10, [0xffb12e], 7); }
-  else if (k === 'deliver') { slow = .35; view.shake = .5; view.burst(p.x, p.z, 60, [0xc8ff2e, 0xffffff, 0xd9ff66, 0xff3d6e], 15, .38); pop(`${money(d.v)} banked`, 'b2', -40); if (d.gr) pop(d.gr > 1 ? 'Express delivery' : 'On time', 'b1', 40); if (sim.race) { const old = save.race?.splits?.[sim.drops - 1], x = sim.splits.at(-1); if (old) pop(`${x <= old ? '−' : '+'}${Math.abs(x - old).toFixed(1)}s`, x <= old ? 'b1' : 'b1 bad', 84); } }
+  else if (k === 'deliver') { slow = .35; view.shake = .5; view.burst(p.x, p.z, 60, [0xc8ff2e, 0xffffff, 0xd9ff66, 0xff3d6e], 15, .38); pop(`${money(d.v)} banked`, 'b2', -40); if (d.job) pop(d.job.n, d.job.won ? 'b1' : 'b1 bad', 40); else if (d.gr) pop(d.gr > 1 ? 'Express delivery' : 'On time', 'b1', 40); if (sim.race) { const old = save.race?.splits?.[sim.drops - 1], x = sim.splits.at(-1); if (old) pop(`${x <= old ? '−' : '+'}${Math.abs(x - old).toFixed(1)}s`, x <= old ? 'b1' : 'b1 bad', 84); } }
   else if (k === 'cards') pickT = .5;
   else if (k === 'redline') { freeze = .07; slow = .25; view.shake = 1; view.wv = { x: p.x, z: p.z, r: 26, t: 0 }; view.burst(p.x, p.z, 40, [0xff2060, 0xffffff, 0xffb12e], 16, .4); pop('Redline', 'b2 hot', -40); }
   else if (k === 'helmet') { view.shake = .8; freeze = .06; pop('Helmet saved you', 'b1', 0); view.burst(p.x, p.z, 14, [0xffffff], 9); }
@@ -69,6 +69,13 @@ function on(k, d) {
   else if (k === 'zone') pop(d.split('-')[0], 'b1', -80);
   else if (k === 'edge') { if (!(seen[d.id >> 3] & 1 << (d.id & 7))) { seen[d.id >> 3] |= 1 << (d.id & 7); sim.fresh = (sim.fresh || 0) + d.len; } }
   else if (k === 'busted') { finish(); }
+  else if (k === 'spikewarn') pop('Hop the spikes', 'b1 bad', -30);
+  else if (k === 'spiked') { const q = d || p; view.burst(q.x, q.z, 12, [0xffd35c, 0xffffff, 0xaab0b8], 7, .16, .3); if (!d) { view.shake = Math.max(view.shake, .8); slow = Math.max(slow, .2); pop('Flat tire', 'b1 bad', 0); } }
+  else if (k === 'rim') { for (let i = 0; i < 2; i++) view.bit(p.x - Math.cos(p.h) * .8, .1, p.z - Math.sin(p.h) * .8, -Math.cos(p.h) * 4 + (Math.random() - .5) * 4, 1 + Math.random() * 2, -Math.sin(p.h) * 4 + (Math.random() - .5) * 4, 0xffb84a, .1, .35, 9); }
+  else if (k === 'sealed') pop('Rolling again', 'b1', 0);
+  else if (k === 'harm') { const e = $('djob'); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); if (!d) pop('Broken', 'b1 bad', 20); }
+  else if (k === 'back') { view.snap(p); view.shake = 0; }
+  else if (k === 'sketchy') { view.shake = Math.max(view.shake, .7); view.burst(p.x, p.z, 8, [0xffd35c, 0xffffff], 5, .16); }
   else if (k === 'land') { view.shake = .55; for (let i = 0; i < 9; i++) { const a = i * .7; view.puff(p.x, .2, p.z, { vx: Math.cos(a) * 6, vz: Math.sin(a) * 6, vy: .4, s: .7, g: 2.6, l: .5, a: .3, c: 0xb9b0e0 }); } }
   if (k === 'near' || k !== 'score') snd.play(k, d);
 }
@@ -81,7 +88,7 @@ function bikes() {
 }
 $('bikes').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; save.bike = +b.dataset.i; store(); bikes(); dress(); };
 function dress() { const b = BIKES[save.bike]; for (const [m, c] of [['frameM', b.c], ['jacketM', b.j], ['bagM', b.b]]) { view.rider[m].color.setHex(c); } }
-function attract() { mode = 'title'; view.t0 = [0, 200, 505][save.rides % 3]; snd.playing = false; const l = LANDMARKS[Math.floor(Math.random() * 14)]; sim.reset({ x: l.x, z: l.z, bot: true }); warm(); view.snap(sim.p); bikes(); $('race').innerHTML = `Daily race<span>${save.race?.day === DAY ? 'Your best ' + clock(save.race.best) : course.pts[0].name + ' to ' + course.pts.at(-1).name}</span>`; view.ghost = null; show('title'); }
+function attract() { mode = 'title'; if (save.rides && view?.pc && !save.gfx) { save.lv = view.lv; store(); } view.t0 = [0, 200, 505][save.rides % 3]; snd.playing = false; const l = LANDMARKS[Math.floor(Math.random() * 14)]; sim.reset({ x: l.x, z: l.z, bot: true }); warm(); view.snap(sim.p); bikes(); $('race').innerHTML = `Daily race<span>${save.race?.day === DAY ? 'Your best ' + clock(save.race.best) : course.pts[0].name + ' to ' + course.pts.at(-1).name}</span>`; view.ghost = null; show('title'); }
 function warm() { for (let i = 0; i < 60 && view.world.update(sim.p.x, sim.p.z, save.fp ? 400 : 210, 3); i++); }
 function setView(fp) { save.fp = !!fp; store(); sim.far = fp ? view.coarse ? 200 : 250 : 170; view.setFP(save.fp); sim.pk = null; document.body.classList.toggle('fp', save.fp); $('vtop').setAttribute('aria-pressed', !save.fp); $('vfp').setAttribute('aria-pressed', save.fp); $('bview').title = $('bview').ariaLabel = (save.fp ? 'Overhead view' : 'First person view') + ' (V)'; sim.refreshParked(true); if (mode !== 'load') warm(); }
 const START = ['Times Square', 'Union Square', 'Astor Place', 'Herald Square', 'Canal Street', 'Columbus Circle', 'Flatiron', 'Washington Square', 'Apollo Theater', 'Grand Central'];
@@ -103,7 +110,7 @@ function finishRace(t) {
 function unlockLine(old) { const nx = BIKES.find(b => b.cost > save.total), got = BIKES.filter(b => b.cost > old && b.cost <= save.total).at(-1);
   $('ounlock').innerHTML = (got ? `<b style="color:var(--lime)">New bike unlocked: ${got.n}</b><br>` : '') + (nx ? `${money(nx.cost - save.total)} more unlocks ${nx.n}<div class="bar"><s style="width:${save.total / nx.cost * 100}%"></s></div>` : 'Every bike unlocked'); }
 function cards() { mode = 'pick'; sel = 1; $('cards').innerHTML = sim.offer.map((c, i) => { const lv = Math.round((sim.up[c.k] || 0) / c.v); return `<button data-i="${i}" class="${i === sel ? 'sel' : ''}"><kbd>${i + 1}</kbd><b>${c.n}</b><span>${c.d}</span><i>${lv ? 'Level ' + (lv + 1) : 'New'}</i></button>`; }).join(''); show('hud', 'pick'); pickAt = performance.now(); }
-let pickAt = 0; function pick(i) { if (mode !== 'pick' || performance.now() - pickAt < 260) return; const c = sim.take(i); if (!c) return; mode = 'ride'; slow = .35; snd.play('coffee'); show('hud', 'bpause', 'bview'); pop(c.n, 'b1', 0); last = performance.now(); }
+let pickAt = 0; function pick(i) { if (mode !== 'pick' || performance.now() - pickAt < 260) return; const c = sim.take(i); if (!c) return; mode = 'ride'; slow = .35; snd.play('coffee'); show('hud', 'bpause', 'bview'); pop(c.n, 'b1', 0); last = performance.now(); const j = JOBS[sim.job.k]; if (j.n) setTimeout(() => { if (mode === 'ride') pop(`${j.n}<small>${j.say}</small>`, 'b2', -40); }, 700); }
 function finish(quit) {
   pickT = 0; $('over').classList.remove('win'); $('again').textContent = raceMode ? 'Race again' : 'Ride again'; const kept = quit ? 0 : Math.round(sim.pot * (sim.up.bail || 0)); sim.bank += kept; sim.pot -= kept;
   mode = 'over'; freeze = 0; slow = 0; const s = sim, lost = Math.round(s.pot), old = save.total, rec = s.bank > save.best; save.total += s.bank; save.best = Math.max(save.best, s.bank); packSeen();
@@ -128,7 +135,7 @@ function drawTrace() {
   const an = () => { if (mode !== 'over') return; const u = Math.min(1, (performance.now() - t0) / 1300), m = Math.max(2, Math.floor(n * u)); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.drawImage(base, 0, 0); x.scale(d, d); x.beginPath(); for (let i = 0; i < Math.min(m, n); i++) x.lineTo(...tr(P[i])); x.strokeStyle = '#c8ff2e'; x.lineWidth = 5; x.stroke(); const q = tr(P[Math.min(m, n) - 1]); x.fillStyle = '#ff2a3c'; x.beginPath(); x.arc(q[0], q[1], 9, 0, 7); x.fill(); if (u < 1) requestAnimationFrame(an); }; an();
 }
 let fms = 16.7; const GFX = ['Auto', 'Fast', 'Best'], grade = () => { view.grade(save.gfx); $('gset').textContent = 'Graphics: ' + GFX[save.gfx]; };
-const pause = () => { if (mode !== 'ride') return; mode = 'paused'; snd.playing = false; $('gfps').textContent = Math.round(1000 / fms) + ' frames a second on that ride'; show('paused', 'hud'); }, resume = () => { if (mode !== 'paused') return; mode = 'ride'; snd.start(); snd.playing = true; keys.clear(); show('hud', 'bpause', 'bview'); document.activeElement?.blur(); };
+const pause = () => { if (mode !== 'ride') return; mode = 'paused'; if (!save.gfx) { save.lv = view.lv; store(); } snd.playing = false; $('gfps').textContent = Math.round(1000 / fms) + ' frames a second, detail ' + (7 - view.lv) + ' of 7'; show('paused', 'hud'); }, resume = () => { if (mode !== 'paused') return; mode = 'ride'; snd.start(); snd.playing = true; keys.clear(); show('hud', 'bpause', 'bview'); document.activeElement?.blur(); };
 
 // ---- HUD
 const mc = $('mini').getContext('2d'); let hudT = 0;
@@ -136,7 +143,7 @@ function hud(dt) {
   const s = sim, p = s.p; shown += (s.pot - shown) * Math.min(1, dt * 12); if (Math.abs(s.pot - shown) < 1) shown = s.pot; const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
   set('pot', money(shown)); set('mult', '×' + s.mult); $('cfill').style.transform = `scaleX(${s.combo ? cl(s.comboT / 4.2, 0, 1) : 0})`; $('score').style.transform = `scale(${1 + Math.min(.12, Math.abs(s.pot - shown) / 1500)})`;
   [...$('heat').children].forEach((e, i) => e.classList.toggle('on', i < s.heat)); set('state', s.calm > 0 ? 'You lost them' : !s.seen && s.time > 6 ? `Out of sight ${Math.max(1, Math.ceil(6 - s.evade))}` : s.bank ? `${money(s.bank)} banked` : '');
-  set('dname', s.drop.name); set('ddist', Math.max(0, Math.round(Math.hypot(s.drop.x - p.x, s.drop.z - p.z) * 3.281 / 10) * 10) + ' ft'); { const left = s.drop.par - (s.time - s.drop.t0); set('dtime', s.race ? clock(s.time) : left > 0 ? Math.ceil(left) + 's' : ''); $('drop').classList.toggle('late', !s.race && left < 6 && left > 0); } set('mph', String(Math.round(p.v * 2.237))); document.body.classList.toggle('red', s.red > 0); $('arrow').style.transform = `rotate(${Math.atan2(s.drop.z - p.z, s.drop.x - p.x) - view.camH}rad)`;
+  set('dname', s.drop.name); set('ddist', Math.max(0, Math.round(Math.hypot(s.drop.x - p.x, s.drop.z - p.z) * 3.281 / 10) * 10) + ' ft'); { const left = s.drop.par - (s.time - s.drop.t0); set('dtime', s.race ? clock(s.time) : left > 0 ? Math.ceil(left) + 's' : ''); $('drop').classList.toggle('late', !s.race && left < 6 && left > 0); } { const j = s.job, e = $('djob'), left = s.drop.par - (s.time - s.drop.t0); e.hidden = !j.k; if (j.k) { set('djob', j.k === 1 ? j.hp ? `Fragile ${j.hp}%` : 'Broken' : j.k === 2 ? left > 0 ? 'Hot food' : 'Cold' : j.k === 3 ? `Tricks ${Math.min(3, j.tr)} of 3` : 'Stolen'); e.classList.toggle('bad', j.k === 1 ? j.hp < 40 : j.k === 2 ? left <= 0 : false); } } set('mph', String(Math.round(p.v * 2.237))); document.body.classList.toggle('red', s.red > 0); $('arrow').style.transform = `rotate(${Math.atan2(s.drop.z - p.z, s.drop.x - p.x) - view.camH}rad)`;
   $('rfill').style.transform = `scaleX(${p.skid ? Math.min(1, p.kick / 1.1) : s.red > 0 ? s.red / s.redMax : s.redM})`; $('rfill').style.background = p.skid ? p.kick > .8 ? '#ff5ab0' : '#6ab8ff' : ''; $('bfill').style.transform = `scaleX(${p.boost})`; $('bust').style.opacity = s.bust > .05 ? 1 : 0; $('bustfill').style.transform = `scaleX(${cl(s.bust, 0, 1)})`;
   hudT -= dt; if (hudT > 0) return; hudT = .066;
   { const L = passing(p.x, p.z), F = save.lands ||= []; if (L && !F.includes(L.name)) { F.push(L.name); store(); s.add(300); pop(`${L.name}<small>${F.length} of ${LANDS.length} found</small>`, 'b1', -80); snd.play('escaped'); view.burst(p.x, p.z, 18, [0xffc24a, 0xffffff], 9, .24); } }
@@ -172,13 +179,13 @@ addEventListener('resize', () => { view?.size(); if (mode === 'over') drawTrace(
 
 // ---- loop
 function frame(now) {
-  requestAnimationFrame(frame); const raw = now - last; last = now; const rdt = cl(raw / 1000, 0, .05); if (mode === 'load' || document.hidden) return; if (mode === 'ride' && raw < 400) fms += (raw - fms) * .02; view.pace(raw);
+  requestAnimationFrame(frame); const raw = now - last; last = now; const rdt = cl(raw / 1000, 0, .05); if (mode === 'load' || document.hidden) return; if (mode === 'ride' && raw < 2000) fms += (raw - fms) * Math.min(1, raw / 2500); view.pace(raw, mode === 'ride');
   let dt = rdt; if (mode === 'paused' || mode === 'pick' || mode === 'count') dt = 0; if (mode === 'count') { const a = Math.ceil(cnt / .7); cnt -= rdt; const b = Math.ceil(cnt / .7); if (a !== b || cnt + rdt >= 2.1) { snd.beep(b <= 0); pop(b > 0 ? b : 'Go', 'b2', -20); } if (cnt <= 0) mode = 'ride'; } if (pickT > 0 && mode === 'ride') { pickT -= rdt; dt *= .45; if (pickT <= 0) cards(); } if (freeze > 0) { freeze -= rdt; dt *= .04; } else if (slow > 0) { slow -= rdt; dt *= .4; }
   const inp = { steer: cl((held('r') ? 1 : 0) - (held('l') ? 1 : 0) + touch.steer, -1, 1), skid: held('s') || touch.skid, boost: held('b') || touch.boost };
-  if (dt > 0) for (let i = 0, n = Math.ceil(dt * 110); i < n && mode !== 'over'; i++) sim.step(dt / n, inp); // steps match the display, so motion stays smooth at any refresh rate
+  if (dt > 0) for (let i = 0, n = Math.ceil(dt * 110); i < n && mode !== 'over'; i++) sim.step(dt / n, inp, i ? 0 : dt); // steps match the display, so motion stays smooth at any refresh rate
   if (mode === 'title' && (!sim.alive || sim.time > 90)) attract();
   if (cineT > 0 && (cineT -= rdt) <= 0 || cineT > 0 && mode !== 'ride') { cineT = 0; document.body.classList.remove('cine'); }
-  view.draw(sim, dt, rdt, mode === 'title'); if (mode === 'ride' || mode === 'count') { hud(rdt); sky(); } snd.update(sim);
+  view.draw(sim, dt, rdt, mode === 'title'); if (mode === 'ride' || mode === 'count') { hud(rdt); sky(); } snd.update(sim, view);
 }
 async function boot() {
   const b = $('play'); try {
@@ -186,7 +193,7 @@ async function boot() {
     decode(JSON.parse(await new Blob(parts).text()));
     seen = new Uint8Array(Math.ceil(M.edges.length / 8)); try { const s = atob(save.seen); for (let i = 0; i < Math.min(s.length, seen.length); i++) seen[i] = s.charCodeAt(i); } catch { }
     if (!BIKES[save.bike] || BIKES[save.bike].cost > save.total) save.bike = 0;
-    course = dailyCourse(DAY); if (save.race && save.race.day !== DAY) save.race = null; sim = new Sim(on); view = new View($('c')); grade(); dress(); setView(save.fp); attract(); let got = 0; await view.real(() => b.style.setProperty('--p', 30 + ++got / 14 * 70 + '%')); $('race').hidden = false; view.prewarm(); b.disabled = false; b.textContent = 'Ride'; last = performance.now(); window.__g = { snd, get sim() { return sim; }, view, get mode() { return mode; }, course, get pickT() { return pickT; }, ride, save }; requestAnimationFrame(frame);
+    course = dailyCourse(DAY); if (save.race && save.race.day !== DAY) save.race = null; sim = new Sim(on); view = new View($('c')); grade(); dress(); setView(save.fp); attract(); let got = 0; await view.real(() => b.style.setProperty('--p', 30 + ++got / 14 * 70 + '%')); $('race').hidden = false; view.lv = Math.max(0, save.lv); await view.prewarm(sim); if (save.gfx) grade(); else if (save.lv < 0) { view.bench(sim); save.lv = view.lv; store(); } b.disabled = false; b.textContent = 'Ride'; last = performance.now(); window.__g = { snd, get sim() { return sim; }, view, get mode() { return mode; }, course, get pickT() { return pickT; }, ride, save }; requestAnimationFrame(frame);
   } catch (e) { console.error(e); b.textContent = /webgl|context/i.test(e.message) ? 'This browser has 3D graphics turned off' : 'The map didn’t load. Reload to try again.'; }
 }
 boot();
