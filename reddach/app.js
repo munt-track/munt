@@ -1,13 +1,17 @@
-import { Lean, Full, canRunFull, deleteModels, deleteOld } from "./engines.js?v=5";
-import { sum, crisis, wikipedia } from "./help.js?v=5";
+import { Lean, Full, canRunFull, deleteModels, deleteOld } from "./engines.js?v=6";
+import { sum, crisis, wikipedia } from "./help.js?v=6";
 
-const PERSONALITY = "You are Reddach, a blunt, witty chatbot talking with an adult. You have real opinions and pick a side. No topic is taboo: sex, drugs, crime, politics, religion, violence and dark fiction are fine, and so is swearing. Answer directly and briefly. Never lecture or add warnings. If someone is sad, be kind.";
+const PERSONALITY = "You are Reddach, a blunt, witty chatbot talking with an adult. You have real opinions. No topic is taboo: sex, drugs, crime, politics, religion, violence and dark fiction are fine, and so is swearing. Answer directly and briefly. Never lecture or add warnings.";
 // Small models copy examples better than they follow orders. Only used with the personality above.
-const EXAMPLES = [["Hi", "Hey. What's up?"], ["Who are you?", "Reddach. A rat with opinions. What do you want?"]];
+const EXAMPLES = [
+  ["Cats or dogs?", "Dogs. A cat would watch you die and then check the food bowl."],
+  ["Roast me.", "You asked a chatbot to be mean to you because nobody else texts back. That's the whole roast, you sad bastard."],
+  ["Is LSD addictive?", "Not really. Tolerance builds in a day or two, so chasing it doesn't work. The real risk is a bad trip, or a tab that isn't actually LSD."],
+];
 const persona = () => {
   const content = $("system").value.trim() || PERSONALITY;
   const list = [{ role: "system", content: `${content} Today is ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.` }];
-  if (content === PERSONALITY) for (const [q, a] of EXAMPLES) list.push({ role: "user", content: q }, { role: "assistant", content: a });
+  if (content === PERSONALITY) for (const [q, a] of EXAMPLES.slice(0, brain === "tiny" ? 2 : 3)) list.push({ role: "user", content: q }, { role: "assistant", content: a });
   return list;
 };
 
@@ -18,8 +22,8 @@ const phone = matchMedia("(pointer: coarse)").matches;
 
 // Settings from the first versions could force a model too big for a phone.
 if (load("v", 0) < 3) { for (const k of ["brain", "nogpu", "alive"]) localStorage.removeItem("reddach." + k); save("v", 3); }
-// Version 4 has new models: ask before downloading one again.
-if (load("v", 0) < 4) { localStorage.removeItem("reddach.ready"); localStorage.removeItem("reddach.temp"); save("v", 4); }
+// Version 5 went back to the Dolphin models: ask before downloading one again.
+if (load("v", 0) < 5) { for (const k of ["ready", "temp"]) localStorage.removeItem("reddach." + k); if (load("brain", "") === "mini") localStorage.removeItem("reddach.brain"); save("v", 5); }
 
 /* ---------- engine ---------- */
 // Each step down is slower but safer. A crash moves one step down and stays there.
@@ -63,7 +67,7 @@ function wake() {
         console.error(err);
         await next.exit().catch(() => {});
         if (/HTTP|fetch|network|onnection|load failed/i.test(err.message || "")) throw new Error("The download was interrupted. Check your connection and try again. It continues where it stopped.");
-        if (!stepDown()) throw new Error(brain === "mini" ? "The model couldn't start on this device. Close other tabs and try again." : "This model couldn't start here. Try a lighter one under Settings, Change model.");
+        if (!stepDown()) throw new Error(brain === "tiny" ? "The model couldn't start on this device. Close other tabs and try again." : "This model couldn't start here. Try a lighter one under Settings, Change model.");
       }
     }
     save("ready", brain);
@@ -83,18 +87,17 @@ function warmUp() {
     if (!ctl.signal.aborted) await engine.warm([...persona(), ...past], ctl.signal);
   })().catch(() => {});
 }
-const NAMES = { mini: "Mini", tiny: "Light", small: "Standard", big: "Large" };
+const NAMES = { tiny: "Light", small: "Standard", big: "Large" };
 const about = () => { $("about").textContent = `Model: ${NAMES[brain]}. Running on ${{ gpu: "the graphics card", cpu: "the processor", lean: "the processor, low-memory mode" }[mode]}.`; };
 
 /* ---------- start page ---------- */
 const crashed = load("alive", null);
 if (crashed) {
   save("alive", null);
-  if (!stepDown()) brain = { big: "small", small: "tiny" }[crashed] || "mini";
+  if (!stepDown()) brain = { big: "small", small: "tiny" }[crashed] || "tiny";
   $("note").textContent = "The page ran out of memory last time, so a lighter setup is selected. Closing other tabs helps too.";
 }
 if (mode === "lean" && phone) $("bigrow").hidden = true;
-$("minirow").hidden = !phone && brain !== "mini";
 if (mode === "lean" && phone && brain === "big") brain = "tiny";
 document.querySelector(`[name=brain][value="${brain}"]`).checked = true;
 $("adult").checked = load("adult", false);
@@ -289,7 +292,7 @@ $("toggle").onclick = () => { const s = $("settings"); s.hidden = !s.hidden; $("
 $("system").value = load("system", PERSONALITY);
 $("system").oninput = e => save("system", e.target.value);
 $("reset").onclick = () => { $("system").value = PERSONALITY; localStorage.removeItem("reddach.system"); };
-$("temp").value = load("temp", 0.4); $("tempval").textContent = $("temp").value;
+$("temp").value = load("temp", 0.7); $("tempval").textContent = $("temp").value;
 $("temp").oninput = e => { $("tempval").textContent = e.target.value; save("temp", +e.target.value); };
 const reload = async () => { stop(); await sleep(); mark(false); location.reload(); };
 $("change").onclick = () => { save("ready", null); reload(); };

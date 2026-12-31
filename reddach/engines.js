@@ -5,10 +5,9 @@ const HF = "https://huggingface.co/";
 const file = (path, q) => `${HF}${path.replace("|", "-GGUF/resolve/main/")}-${q}.gguf`;
 export const BRAINS = {
   // extra: working memory on top of the file itself
-  mini: { path: "LiquidAI/LFM2.5-350M|LFM2.5-350M", extra: 110e6 },
-  tiny: { path: "LiquidAI/LFM2-700M|LFM2-700M", extra: 130e6 },
-  small: { path: "bartowski/LiquidAI_LFM2.5-1.2B-Instruct|LiquidAI_LFM2.5-1.2B-Instruct", extra: 180e6 },
-  big: { path: "LiquidAI/LFM2-2.6B|LFM2-2.6B", extra: 300e6 },
+  tiny: { path: "bartowski/Dolphin3.0-Qwen2.5-0.5B|Dolphin3.0-Qwen2.5-0.5B", extra: 130e6 },
+  small: { path: "bartowski/Dolphin3.0-Llama3.2-1B|Dolphin3.0-Llama3.2-1B", extra: 200e6 },
+  big: { path: "bartowski/Dolphin3.0-Llama3.2-3B|Dolphin3.0-Llama3.2-3B", extra: 420e6 },
 };
 const here = path => new URL(path, import.meta.url).href;
 const logger = { debug() {}, log() {}, warn() {}, error: (...a) => console.error(...a) };
@@ -57,11 +56,11 @@ export class Lean {
   chat(messages, { temperature, maxTokens, signal, onText }) {
     return this.ai.formatChat(messages, true).then(prompt => this.ai.createCompletion(prompt, {
       nPredict: maxTokens, useCache: true, abortSignal: signal,
-      sampling: { temp: temperature, top_k: 50, top_p: 0.95, min_p: 0.12, penalty_repeat: 1.06, penalty_last_n: 128 },
+      sampling: { temp: temperature, top_k: 40, top_p: 0.95, min_p: 0.05, penalty_repeat: 1.1, penalty_last_n: 128 },
       onNewToken: (_t, _p, text) => onText(text),
     }));
   }
-  // Read text ahead of time. These models can't rewind, so it must be an exact start of the next prompt.
+  // Read text ahead of time. It should be an exact start of the next prompt.
   warm(messages, signal) {
     return this.ai.formatChat(messages, false).then(prompt => this.ai.createCompletion(prompt, { nPredict: 0, useCache: true, abortSignal: signal, sampling: { temp: 0 } }));
   }
@@ -76,7 +75,7 @@ export class Full {
     const cores = navigator.hardwareConcurrency || 2;
     this.ai = new Wllama({ default: here("vendor/wllama.wasm") }, { logger, allowOffline: true });
     await this.ai.loadModelFromUrl(file(BRAINS[brain].path, "Q4_K_M"), {
-      n_ctx: CONTEXT, n_batch: 128, n_ubatch: 128, n_parallel: 1, n_ctx_checkpoints: 4, cache_idle_slots: false,
+      n_ctx: CONTEXT, n_batch: 128, n_ubatch: 128, n_parallel: 1, n_ctx_checkpoints: 0, cache_idle_slots: false,
       n_threads: cores <= 4 ? cores : Math.min(this.phone ? 4 : 8, cores - 2),
       ...(this.gpu ? {} : { n_gpu_layers: 0 }),
       progressCallback: ({ loaded, total }) => onProgress(loaded, total),
@@ -86,7 +85,7 @@ export class Full {
   chat(messages, { temperature, maxTokens, signal, onText }) {
     let text = "";
     return this.ai.createChatCompletion({
-      messages, temperature, max_tokens: maxTokens, top_k: 50, top_p: 0.95, min_p: 0.12, repeat_penalty: 1.06, repeat_last_n: 128,
+      messages, temperature, max_tokens: maxTokens, top_k: 40, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.1, repeat_last_n: 128,
       stream: true, abortSignal: signal,
       onData: part => { const more = part.choices?.[0]?.delta?.content; if (more) onText(text += more); },
     });
@@ -105,7 +104,7 @@ export async function deleteOld() {
     const root = await navigator.storage.getDirectory();
     for (const dir of ["reddach", "cache"]) {
       const folder = await root.getDirectoryHandle(dir).catch(() => null);
-      if (folder) for await (const name of folder.keys()) if (/dolphin/i.test(name)) await folder.removeEntry(name).catch(() => {});
+      if (folder) for await (const name of folder.keys()) if (/lfm2/i.test(name)) await folder.removeEntry(name).catch(() => {});
     }
   } catch {}
 }
